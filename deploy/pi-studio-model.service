@@ -1,0 +1,15 @@
+[Unit]
+Description=Pi Studio offline Qwen inference
+[Service]
+WorkingDirectory=%h/proj/pi-studio
+EnvironmentFile=%h/proj/pi-studio/runtime/model.env
+Environment=LIBRARY_PATH=%h/proj/pi-studio/runtime/lib
+Environment=CUDA_VISIBLE_DEVICES=1
+Environment=HF_HUB_OFFLINE=1
+Environment=TRANSFORMERS_OFFLINE=1
+Environment=VLLM_NO_USAGE_STATS=1
+Environment=OMP_NUM_THREADS=3
+Environment=PATH=/home/user/.conda/envs/verl/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.conda/envs/verl/bin/python -m vllm.entrypoints.openai.api_server --model %h/.cache/huggingface/hub/models--Qwen--Qwen2.5-VL-3B-Instruct/snapshots/66285546d2b821cf421d4f5eb2576359d3770cd3 --served-model-name Qwen2.5-VL-3B-Instruct --host 127.0.0.1 --port 18768 --max-model-len 8192 --gpu-memory-utilization 0.36 --max-num-seqs 4 --enforce-eager --limit-mm-per-prompt '{"image":0,"video":0}'
+[Install]
+WantedBy=default.target

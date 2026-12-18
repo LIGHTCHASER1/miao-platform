@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3ClinearGradient%20id%3D%22g%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%239781ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%235238ce%22%2F%3E%3C%2FlinearGradient%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%2210%22%20fill%3D%22url%28%23g%29%22%2F%3E%3Ctext%20x%3D%2215%22%20y%3D%2223.5%22%20font-family%3D%22Georgia%2Cserif%22%20font-weight%3D%22bold%22%20font-style%3D%22italic%22%20font-size%3D%2221%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3EM%3C%2Ftext%3E%3C%2Fsvg%3E">
+<title>实验任务 · Miao‘s Platform</title>
+<link rel="stylesheet" href="/research.css"><link rel="stylesheet" href="/tasks.css">
+<script type="module" src="/tasks.js"></script><link rel="stylesheet" href="/case-layout.css">
+</head>
+<body>
+<header><div class="wrap bar"><a href="/" class="logo"><b>M</b>Miao‘s Platform</a>
+<div class="links"><a href="/">对话</a><a href="/evidence">证据链</a><a href="/tasks" aria-current="page">任务</a></div></div></header>
+<main class="wrap">
+<div class="intro"><div><h1>实验任务</h1><p class="stats" id="summary">正在同步任务…</p></div><button class="primary" id="create">＋ 新建任务</button></div>
+<section class="taskList" aria-label="实验任务列表">
+<div class="filters"><label><svg viewBox="0 0 24 24"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14M15 15l6 6"/></svg><input type="search" aria-label="搜索任务" id="query" placeholder="搜索任务、场景或编号"></label>
+<select aria-label="按状态筛选" id="statusFilter"><option value="">全部状态</option></select>
+<select aria-label="按负责人筛选" id="owner"></select>
+<select aria-label="按优先级筛选" id="prio"><option value="">全部优先级</option><option>P0</option><option>P1</option><option>P2</option><option>P3</option></select>
+<button id="sync">刷新</button></div>
+<p role="alert" id="error" hidden></p>
+<div class="columns" aria-hidden="true"><span>状态</span><span>实验任务</span><span>优先级</span><span>负责人</span><span>截止日期</span><span>操作</span></div>
+<div id="board"></div></section>
+<footer>点击任务行可编辑状态与负责人，↑ ↓ 可调整排队次序。入队不会自动启动训练或发送通知。</footer>
+</main>
+<dialog id="editor"><form id="form">
+<div class="row"><h2 id="heading"></h2><button type="button" id="close" aria-label="关闭">×</button></div>
+<p class="hint">仅填写可共享的实验信息。保存后，能访问此工作台的人均可查看和编辑。</p>
+<label class="full">任务名称<input name="title" required maxlength="110" placeholder="一句话说明要验证的改动"></label>
+<div class="pair">
+<label>负责人<input name="assignee" list="people" maxlength="40" placeholder="待分配"><datalist id="people"></datalist></label>
+<label>截止日期<input type="date" name="due"></label>
+<label>状态<select name="status"></select></label>
+<label>优先级<select name="priority"><option>P0</option><option>P1</option><option>P2</option><option>P3</option></select></label>
+<label>业务场景<input name="scene" list="areas" maxlength="40" placeholder="输入或选择"><datalist id="areas"></datalist></label>
+<label>类型<select name="route"><option>Harness</option><option>SFT</option><option>RL</option><option>评测</option><option>数据</option><option>调研</option><option>传统算法</option><option>其他</option></select></label>
+</div>
+<label>资源安排<input name="resource" maxlength="48" placeholder="例如 A100 单卡，预计 2 小时"></label>
+<label>实验动作与验收标准<textarea rows="4" name="description" maxlength="5000" placeholder="对照组、数据范围、主指标和停止条件"></textarea></label>
+<label>实验结果或阻塞原因<textarea name="result" rows="2" maxlength="1800" placeholder="记录结论、产物位置或待解决问题"></textarea></label>
+<details id="timeline"><summary>变更记录</summary><div id="logs"></div></details>
+<p role="alert" id="formError"></p><div id="actions"><button type="button" id="cancel">取消</button><button class="primary" id="save">保存任务</button></div>
+</form></dialog>
+</body></html>

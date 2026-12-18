@@ -1,0 +1,321 @@
+{
+  "model": "Qwen2.5-VL-3B-Instruct",
+  "created": "2026-12-15T05:21:04.591049+00:00",
+  "system": "独立解答算术应用题。只返回最终整数，不输出单位、推导或解释。",
+  "temperature": 0,
+  "max_tokens": 32,
+  "groups": [
+    [
+      {
+        "kind": "original",
+        "question": "有3箱苹果，每箱12个，卖掉9个，还剩几个苹果？",
+        "truth": 27,
+        "output": "27",
+        "valid": true,
+        "correct": true
+      },
+      {
+        "kind": "paraphrase",
+        "question": "每箱装有12个苹果，商店原有3箱。售出9个苹果后，店里还有多少个苹果？",
+        "truth": 27,
+        "output": "27",
+        "valid": true,
+        "correct": true
+      },
+      {
+        "kind": "changed",
+        "question": "有3箱苹果，每箱12个，卖掉10个，还剩几个苹果？",
+        "truth": 26,
+        "output": "26",
+        "valid": true,
+        "correct": true
+      }
+    ],
+    [
+      {
+        "kind": "original",
+        "question": "有7箱苹果，每箱18个，卖掉23个，还剩几个苹果？",
+        "truth": 103,
+        "output": "95",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "paraphrase",
+        "question": "每箱装有18个苹果，商店原有7箱。售出23个苹果后，店里还有多少个苹果？",
+        "truth": 103,
+        "output": "49",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "changed",
+        "question": "有7箱苹果，每箱18个，卖掉24个，还剩几个苹果？",
+        "truth": 102,
+        "output": "90",
+        "valid": true,
+        "correct": false
+      }
+    ],
+    [
+      {
+        "kind": "original",
+        "question": "有13箱苹果，每箱27个，卖掉49个，还剩几个苹果？",
+        "truth": 302,
+        "output": "80",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "paraphrase",
+        "question": "每箱装有27个苹果，商店原有13箱。售出49个苹果后，店里还有多少个苹果？",
+        "truth": 302,
+        "output": "105",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "changed",
+        "question": "有13箱苹果，每箱27个，卖掉50个，还剩几个苹果？",
+        "truth": 301,
+        "output": "461",
+        "valid": true,
+        "correct": false
+      }
+    ],
+    [
+      {
+        "kind": "original",
+        "question": "有17箱苹果，每箱34个，卖掉59个，还剩几个苹果？",
+        "truth": 519,
+        "output": "208",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "paraphrase",
+        "question": "每箱装有34个苹果，商店原有17箱。售出59个苹果后，店里还有多少个苹果？",
+        "truth": 519,
+        "output": "208",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "changed",
+        "question": "有17箱苹果，每箱34个，卖掉60个，还剩几个苹果？",
+        "truth": 518,
+        "output": "258",
+        "valid": true,
+        "correct": false
+      }
+    ],
+    [
+      {
+        "kind": "original",
+        "question": "有23箱苹果，每箱46个，卖掉173个，还剩几个苹果？",
+        "truth": 885,
+        "output": "505",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "paraphrase",
+        "question": "每箱装有46个苹果，商店原有23箱。售出173个苹果后，店里还有多少个苹果？",
+        "truth": 885,
+        "output": "1055",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "changed",
+        "question": "有23箱苹果，每箱46个，卖掉174个，还剩几个苹果？",
+        "truth": 884,
+        "output": "508",
+        "valid": true,
+        "correct": false
+      }
+    ],
+    [
+      {
+        "kind": "original",
+        "question": "有38箱苹果，每箱57个，卖掉286个，还剩几个苹果？",
+        "truth": 1880,
+        "output": "1900",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "paraphrase",
+        "question": "每箱装有57个苹果，商店原有38箱。售出286个苹果后，店里还有多少个苹果？",
+        "truth": 1880,
+        "output": "1900",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "changed",
+        "question": "有38箱苹果，每箱57个，卖掉287个，还剩几个苹果？",
+        "truth": 1879,
+        "output": "1905",
+        "valid": true,
+        "correct": false
+      }
+    ],
+    [
+      {
+        "kind": "original",
+        "question": "有49箱苹果，每箱73个，卖掉396个，还剩几个苹果？",
+        "truth": 3181,
+        "output": "2051",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "paraphrase",
+        "question": "每箱装有73个苹果，商店原有49箱。售出396个苹果后，店里还有多少个苹果？",
+        "truth": 3181,
+        "output": "2051",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "changed",
+        "question": "有49箱苹果，每箱73个，卖掉397个，还剩几个苹果？",
+        "truth": 3180,
+        "output": "2058",
+        "valid": true,
+        "correct": false
+      }
+    ],
+    [
+      {
+        "kind": "original",
+        "question": "有61箱苹果，每箱84个，卖掉321个，还剩几个苹果？",
+        "truth": 4803,
+        "output": "5079",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "paraphrase",
+        "question": "每箱装有84个苹果，商店原有61箱。售出321个苹果后，店里还有多少个苹果？",
+        "truth": 4803,
+        "output": "507",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "changed",
+        "question": "有61箱苹果，每箱84个，卖掉322个，还剩几个苹果？",
+        "truth": 4802,
+        "output": "5094",
+        "valid": true,
+        "correct": false
+      }
+    ],
+    [
+      {
+        "kind": "original",
+        "question": "有72箱苹果，每箱95个，卖掉618个，还剩几个苹果？",
+        "truth": 6222,
+        "output": "435",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "paraphrase",
+        "question": "每箱装有95个苹果，商店原有72箱。售出618个苹果后，店里还有多少个苹果？",
+        "truth": 6222,
+        "output": "430",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "changed",
+        "question": "有72箱苹果，每箱95个，卖掉619个，还剩几个苹果？",
+        "truth": 6221,
+        "output": "4381",
+        "valid": true,
+        "correct": false
+      }
+    ],
+    [
+      {
+        "kind": "original",
+        "question": "有85箱苹果，每箱107个，卖掉728个，还剩几个苹果？",
+        "truth": 8367,
+        "output": "6349",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "paraphrase",
+        "question": "每箱装有107个苹果，商店原有85箱。售出728个苹果后，店里还有多少个苹果？",
+        "truth": 8367,
+        "output": "639",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "changed",
+        "question": "有85箱苹果，每箱107个，卖掉729个，还剩几个苹果？",
+        "truth": 8366,
+        "output": "6347",
+        "valid": true,
+        "correct": false
+      }
+    ],
+    [
+      {
+        "kind": "original",
+        "question": "有93箱苹果，每箱126个，卖掉817个，还剩几个苹果？",
+        "truth": 10901,
+        "output": "5400",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "paraphrase",
+        "question": "每箱装有126个苹果，商店原有93箱。售出817个苹果后，店里还有多少个苹果？",
+        "truth": 10901,
+        "output": "540",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "changed",
+        "question": "有93箱苹果，每箱126个，卖掉818个，还剩几个苹果？",
+        "truth": 10900,
+        "output": "7056",
+        "valid": true,
+        "correct": false
+      }
+    ],
+    [
+      {
+        "kind": "original",
+        "question": "有127箱苹果，每箱143个，卖掉1236个，还剩几个苹果？",
+        "truth": 16925,
+        "output": "10589",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "paraphrase",
+        "question": "每箱装有143个苹果，商店原有127箱。售出1236个苹果后，店里还有多少个苹果？",
+        "truth": 16925,
+        "output": "10589",
+        "valid": true,
+        "correct": false
+      },
+      {
+        "kind": "changed",
+        "question": "有127箱苹果，每箱143个，卖掉1237个，还剩几个苹果？",
+        "truth": 16924,
+        "output": "10586",
+        "valid": true,
+        "correct": false
+      }
+    ]
+  ]
+}

@@ -1,0 +1,407 @@
+{
+  "version": "1.0",
+  "checked": "2026-12-15",
+  "papers": [
+    {
+      "title": "τ-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains",
+      "author": "Shunyu Yao",
+      "version": "2406.12045v1",
+      "id": "E01",
+      "name": "τ-bench",
+      "kind": "评测",
+      "quote": "compares the database state",
+      "claim": "在模拟用户、工具和业务规则共存的任务里，比较对话结束时的数据库与目标状态，并用多次试验衡量可靠性。",
+      "limit": "模拟用户和目标状态有明确约束。真实售后还需核对权限、异常和人工接管。",
+      "keywords": "电商 售后 订单 退款 退货 可靠性 终态 pass^k 工具调用",
+      "year": 2024
+    },
+    {
+      "title": "ReAct: Synergizing Reasoning and Acting in Language Models",
+      "author": "Shunyu Yao",
+      "version": "2210.03629v3",
+      "id": "E02",
+      "name": "ReAct",
+      "kind": "方法",
+      "quote": "reasoning traces and task-specific actions",
+      "claim": "让模型交替进行推理和操作，依据从环境得到的新信息更新下一步动作。",
+      "limit": "论文包含 WebShop 等交互环境。真实系统的授权与幂等需要另行实现。",
+      "keywords": "工具调用 规划 API 多步 代理 agent harness 动作",
+      "year": 2022
+    },
+    {
+      "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+      "author": "Patrick Lewis",
+      "version": "2005.11401v4",
+      "id": "E03",
+      "name": "RAG",
+      "kind": "方法",
+      "quote": "dense vector index of Wikipedia",
+      "claim": "模型生成时引用外部索引检索到的段落。论文比较了按整段输出和按词元使用检索结果的方式。",
+      "limit": "原论文检索维基百科向量索引。企业文档的权限、时效性和领域召回需重测。",
+      "keywords": "知识库 问答 检索 召回 文档 政策 规则 rag",
+      "year": 2020
+    },
+    {
+      "title": "Lost in the Middle: How Language Models Use Long Contexts",
+      "author": "Nelson F. Liu",
+      "version": "2307.03172v3",
+      "id": "E04",
+      "name": "Lost in the Middle",
+      "kind": "分析",
+      "quote": "position of relevant information",
+      "claim": "多文档问答和键值检索中，改变相关信息的位置可能显著影响模型表现，中间位置尤其值得测试。",
+      "limit": "位置效应因模型和任务而异。需要在当前上下文长度和检索器上复验。",
+      "keywords": "上下文 长文本 排序 重排 位置 问答",
+      "year": 2023
+    },
+    {
+      "title": "Enabling Large Language Models to Generate Text with Citations",
+      "author": "Tianyu Gao",
+      "version": "2305.14627v2",
+      "id": "E05",
+      "name": "ALCE",
+      "kind": "评测",
+      "quote": "fluency, correctness, and citation quality",
+      "claim": "把流畅性、答案正确性和引文质量分开评估，检查检索证据能否支持生成的回答。",
+      "limit": "自动判分不能替代领域专家对关键事实、版本和引用范围的核验。",
+      "keywords": "引用 溯源 证据 幻觉 事实正确性 问答 rag",
+      "year": 2023
+    },
+    {
+      "title": "Efficient Intent Detection with Dual Sentence Encoders",
+      "author": "Iñigo Casanueva",
+      "version": "2003.04807v1",
+      "id": "E06",
+      "name": "BANKING77",
+      "kind": "基线",
+      "quote": "pretrained dual sentence encoders",
+      "claim": "论文比较了低资源意图分类方法，并发布覆盖 77 种意图的单领域标注集。预训练双句编码器可作为少样本基线。",
+      "limit": "原任务的语言和类别边界与中文工单不同，需用本地标签重新测量。",
+      "keywords": "工单 意图 分类 少样本 编码器 标签 分派",
+      "year": 2020
+    },
+    {
+      "title": "An Evaluation Dataset for Intent Classification and Out-of-Scope Prediction",
+      "author": "Stefan Larson",
+      "version": "1909.02027v1",
+      "id": "E07",
+      "name": "CLINC150",
+      "kind": "评测",
+      "quote": "struggle to identify out-of-scope queries",
+      "claim": "在范围内意图分类较好的模型，识别未覆盖的查询时仍会遇到困难。应单独评估范围外输入。",
+      "limit": "开放集比例和误拒成本取决于业务流量，拒识阈值不能直接迁移。",
+      "keywords": "未知意图 拒识 兜底 工单 分类 开放集 oos",
+      "year": 2019
+    },
+    {
+      "title": "LoRA: Low-Rank Adaptation of Large Language Models",
+      "author": "Edward J. Hu",
+      "version": "2106.09685v2",
+      "id": "E08",
+      "name": "LoRA",
+      "kind": "方法",
+      "quote": "freezes the pre-trained model weights",
+      "claim": "冻结预训练权重，训练低秩分解矩阵来适应下游任务，可减少需要更新的参数量。",
+      "limit": "论文没有验证本机 Qwen 在你的任务上的最优秩、学习率或收益。",
+      "keywords": "微调 低秩 训练 参数 适配 sft lora 监督微调",
+      "year": 2021
+    },
+    {
+      "title": "DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models",
+      "author": "Zhihong Shao",
+      "version": "2402.03300v3",
+      "id": "E09",
+      "name": "DeepSeekMath",
+      "kind": "方法",
+      "quote": "Group Relative Policy Optimization",
+      "claim": "论文提出 GRPO，在数学推理中使用这一 PPO 变体。论文同时讨论预训练数据选择的作用。",
+      "limit": "模型、数据与训练预算均不同，论文总分无法归因于单一算法。",
+      "keywords": "数学 推理 grpo 强化学习 组内 奖励函数 rl 判分",
+      "year": 2024
+    },
+    {
+      "title": "Training Verifiers to Solve Math Word Problems",
+      "author": "Karl Cobbe",
+      "version": "2110.14168v2",
+      "id": "E10",
+      "name": "GSM8K · Verifiers",
+      "kind": "基线",
+      "quote": "select the one ranked highest by the verifier",
+      "claim": "为数学应用题训练验证器，在推理阶段对多个候选解排序，并选择排名最高的解。",
+      "limit": "学习式验证器会误判。选择候选与优化策略是两个实验，成本也需分开统计。",
+      "keywords": "数学 验证器 多候选 采样 判分 推理 排序",
+      "year": 2021
+    },
+    {
+      "title": "Direct Preference Optimization: Your Language Model is Secretly a Reward Model",
+      "author": "Rafael Rafailov",
+      "version": "2305.18290v3",
+      "id": "E11",
+      "name": "DPO",
+      "kind": "方法",
+      "quote": "simple classification loss",
+      "claim": "将偏好优化改写为分类损失，可直接使用偏好数据微调语言模型，简化传统 RLHF 训练流程。",
+      "limit": "偏好来源和一致性影响结果。离线偏好对无法直接衡量线上任务完成情况。",
+      "keywords": "偏好 对齐 chosen rejected dpo 回复 人工偏好",
+      "year": 2023
+    },
+    {
+      "title": "Training language models to follow instructions with human feedback",
+      "author": "Long Ouyang",
+      "version": "2203.02155v1",
+      "id": "E12",
+      "name": "InstructGPT",
+      "kind": "方法",
+      "quote": "dataset of rankings of model outputs",
+      "claim": "先利用标注者示范做监督微调，再收集输出排序并用人类反馈强化学习继续优化。",
+      "limit": "偏好来自特定标注者与提示分布。多语言客服需要独立盲评与事实校验。",
+      "keywords": "示范 标注 监督微调 sft 反馈 排序 对齐 rlhf",
+      "year": 2022
+    },
+    {
+      "title": "SWE-bench: Can Language Models Resolve Real-World GitHub Issues?",
+      "author": "Carlos E. Jimenez",
+      "version": "2310.06770v3",
+      "id": "E13",
+      "name": "SWE-bench",
+      "kind": "评测",
+      "quote": "real GitHub issues and corresponding pull requests",
+      "claim": "使用真实仓库的问题描述和对应改动构建评测，要求模型在既有代码库中解决问题。",
+      "limit": "论文主要基于 Python 仓库。迁移前要检查测试可复现性和仓库泄漏。",
+      "keywords": "代码 软件工程 回归测试 仓库 修复 补丁 issue",
+      "year": 2023
+    },
+    {
+      "title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",
+      "author": "John Yang",
+      "version": "2405.15793v3",
+      "id": "E14",
+      "name": "SWE-agent",
+      "kind": "方法",
+      "quote": "custom agent-computer interface",
+      "claim": "专为智能体设计的计算机接口支持浏览仓库、编辑文件和执行程序，接口设计会影响任务表现。",
+      "limit": "结论受模型、运行环境与工具设计影响。业务代码需在隔离环境下评估。",
+      "keywords": "编程 代码 接口 工具调用 修复 仓库 harness",
+      "year": 2024
+    },
+    {
+      "title": "Self-Refine: Iterative Refinement with Self-Feedback",
+      "author": "Aman Madaan",
+      "version": "2303.17651v2",
+      "id": "E15",
+      "name": "Self-Refine",
+      "kind": "基线",
+      "quote": "generator, refiner, and feedback provider",
+      "claim": "由同一个模型生成初稿、反馈并迭代修订，在多个生成任务上对比单次生成。",
+      "limit": "自评可能重复同类错误。不能把模型自己的意见直接当成正确标签。",
+      "keywords": "修订 自我反馈 迭代 草稿 回复 生成",
+      "year": 2023
+    }
+  ],
+  "scenes": [
+    {
+      "id": "shop",
+      "name": "电商售后",
+      "route": "harness",
+      "topic": "订单查询与退货",
+      "question": "如何减少错误退款，同时保证多轮操作一致？",
+      "keywords": "订单 售后 电商 退货 退换货 物流信息 退款规则 库存 order_id",
+      "data": "订单快照、规则版本、带目标状态的多轮对话",
+      "baseline": "固定脚本查单并按规则答复，保留同一批会话回放。",
+      "gate": "按订单和时间留出，比较终态正确率、越权操作数、P95 延迟。若发生越权写入，停止灰度。",
+      "edges": [
+        {
+          "ref": "E02",
+          "method": "工具编排",
+          "description": "查询订单，再决定下一步",
+          "apply": "接入只读订单工具，缺少订单号就追问。对写操作做独立鉴权与确认。",
+          "metric": "工具参数正确率"
+        },
+        {
+          "ref": "E03",
+          "method": "规则检索",
+          "description": "按版本匹配退货条款",
+          "apply": "同一订单分别提供过期和生效条款，按下单时间过滤后再生成解释。",
+          "metric": "有效条款命中率"
+        },
+        {
+          "ref": "E01",
+          "method": "终态评测",
+          "description": "核对退款和订单状态",
+          "apply": "在沙箱回放正常、重复提交和超时场景。对同一任务重复 k 次，统计每次均成功的任务比例。",
+          "metric": "终态一致率 · pass^k"
+        }
+      ]
+    },
+    {
+      "id": "docs",
+      "name": "知识问答",
+      "route": "harness",
+      "topic": "企业知识问答",
+      "question": "检索到了正确文档，回答能否引用到支持结论的原段落？",
+      "keywords": "文档 知识库 长文本 引用 溯源 条款 rag 检索 问答",
+      "data": "版本化文档、问题、对应原文位置及无答案样本",
+      "baseline": "对比直接回答和关键词检索，固定模型与回答长度。",
+      "gate": "按文档族隔离，比较 Recall@5、引文支持率和无答案误答率。召回不足先修索引。",
+      "edges": [
+        {
+          "ref": "E03",
+          "method": "段落检索",
+          "description": "从文档中取回依据",
+          "apply": "对照关键词、向量与混合检索，固定候选数，先看目标段落能否入选。",
+          "metric": "Recall@5"
+        },
+        {
+          "ref": "E04",
+          "method": "上下文排序",
+          "description": "测量证据位置偏差",
+          "apply": "保持片段集合和总长度不变，轮换关键段落的首、中、尾位置，分组观察正确率。",
+          "metric": "最大正确率差"
+        },
+        {
+          "ref": "E05",
+          "method": "引文核验",
+          "description": "对每条结论检查支持",
+          "apply": "把答案拆成可核验的陈述，由两位复核者标注是否被引用段落支持，并检查漏引。",
+          "metric": "引文支持率"
+        }
+      ]
+    },
+    {
+      "id": "tickets",
+      "name": "工单分类",
+      "route": "sft",
+      "topic": "工单意图分派",
+      "question": "少数类工单能否正确分派，未知意图能否转人工？",
+      "keywords": "工单 意图 客服分派 客服分类 未知意图 intent",
+      "data": "脱敏工单、意图标签、客户分组和范围外样本",
+      "baseline": "对比零样本提示与冻结编码器分类，保持每类训练样本量一致。",
+      "gate": "按客户和时间留出，逐类比较召回率、Macro-F1 与误拒率。若少数类退化，检查标注和采样。",
+      "edges": [
+        {
+          "ref": "E06",
+          "method": "少样本基线",
+          "description": "比较不同标注预算",
+          "apply": "每类取相同数量的示范，重复采样训练集，对比编码器与提示词方法。",
+          "metric": "Macro-F1"
+        },
+        {
+          "ref": "E08",
+          "method": "低秩微调",
+          "description": "用人工标签监督训练",
+          "apply": "用工单正文预测标准意图，屏蔽分派结果和工单 ID。比较 LoRA 与冻结模型。",
+          "metric": "少数类召回率"
+        },
+        {
+          "ref": "E07",
+          "method": "未知拒识",
+          "description": "给未覆盖请求留出口",
+          "apply": "留出未见过的意图和无关输入，用验证集校准转人工阈值，测试集只做验收。",
+          "metric": "范围外误接率"
+        }
+      ]
+    },
+    {
+      "id": "math",
+      "name": "数学推理",
+      "route": "rl",
+      "topic": "可验证推理",
+      "question": "如何区分采样带来的提升与策略训练的真实增益？",
+      "keywords": "数学 解题 算术 推理题 应用题",
+      "data": "题目、标准答案、模板分组和确定性判分用例",
+      "baseline": "固定题集先测单次作答，另测等成本多候选选择。标准答案只供离线评测。",
+      "gate": "按题目模板去重留出，比较 pass@1、单位成功成本与格式错误率。判分器有漏洞时暂停更新。",
+      "edges": [
+        {
+          "ref": "E10",
+          "method": "验证器基线",
+          "description": "对比单次和多候选",
+          "apply": "训练集上拟合候选排序器，在留出集比较多候选选择与单次输出，禁止使用测试答案选解。",
+          "metric": "等预算正确率"
+        },
+        {
+          "ref": "E12",
+          "method": "示范冷启动",
+          "description": "检查全错题组",
+          "apply": "如果多数题组全错，先收集人工核验的解题示范做 SFT，再复测组内是否出现有效差异。",
+          "metric": "有区分度的题组占比"
+        },
+        {
+          "ref": "E09",
+          "method": "GRPO 训练",
+          "description": "按同题候选分组",
+          "apply": "对同题采样，按最终答案判分。审计多答案、空答和单位错误，固定推理预算对比训练前后。",
+          "metric": "pass@1"
+        }
+      ]
+    },
+    {
+      "id": "preference",
+      "name": "客服偏好",
+      "route": "rl",
+      "topic": "客服回复对齐",
+      "question": "如何让回复更受客户认可，同时不牺牲事实准确性？",
+      "keywords": "客服偏好 偏好对 偏好 对齐 dpo chosen rejected rlhf 回复风格",
+      "data": "相同提示下的优劣回复对、偏好理由和事实核对表",
+      "baseline": "比较现有模型和人工示范 SFT，统一生成长度预算。",
+      "gate": "按会话及客户隔离，随机交换展示顺序做双盲比较。若事实错误率增加，停止发布。",
+      "edges": [
+        {
+          "ref": "E12",
+          "method": "人工示范",
+          "description": "区分事实与风格",
+          "apply": "先收集高质量示范并建立 SFT 基线，单独标注事实错误和风格偏差。",
+          "metric": "事实错误率"
+        },
+        {
+          "ref": "E15",
+          "method": "反馈修订",
+          "description": "测试无需训练的方案",
+          "apply": "在同一问题上对比单次作答与一次反馈修订，加入人工复核并记录推理成本。",
+          "metric": "每次采纳成本"
+        },
+        {
+          "ref": "E11",
+          "method": "偏好优化",
+          "description": "比较离线偏好对",
+          "apply": "清洗重复、矛盾和长度偏置明显的 chosen / rejected 对，独立比较 DPO 与 SFT。",
+          "metric": "人工盲评胜率"
+        }
+      ]
+    },
+    {
+      "id": "code",
+      "name": "代码修复",
+      "route": "harness",
+      "topic": "代码维护助手",
+      "question": "工具接口和反馈循环能否让更多补丁通过独立测试？",
+      "keywords": "编程 代码 仓库 补丁 软件工程 回归测试 issue 修复",
+      "data": "固定仓库快照、缺陷描述、复现用例及隐藏回归测试",
+      "baseline": "用单次补丁生成作为对照，固定模型、时间和可用上下文。",
+      "gate": "按仓库和时间留出，比较解决率、回归失败率与单题成本。已有功能出现回归时拒绝合入。",
+      "edges": [
+        {
+          "ref": "E14",
+          "method": "工具接口",
+          "description": "定位、编辑并验证",
+          "apply": "在隔离工作区开放只读搜索、受限编辑与测试接口。对比原始工具和裁剪后的结构化返回。",
+          "metric": "任务解决率"
+        },
+        {
+          "ref": "E15",
+          "method": "反馈修订",
+          "description": "限制修改轮数",
+          "apply": "仅基于可见用例的失败信息修订一次，记录额外调用与修复成功的样本。",
+          "metric": "二次修复率"
+        },
+        {
+          "ref": "E13",
+          "method": "回归评测",
+          "description": "保留独立测试集",
+          "apply": "在干净快照中重放补丁，分别运行新问题复现和既有回归测试，隐藏验收用例。",
+          "metric": "回归失败率"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "S2.1": {
+    "input": "session_id=S-9001, user_id=U7, tenant_id=T1, login_state=active, login_expire_at=2026-05-12T10:00:00Z, request_time=2026-05-12T09:30:00Z, tool=get_order, order_id=O17",
+    "fields": "来源：售后助手会话日志与只读查单接口。session_id 为登录会话主键；user_id 为登录态解析出的账户，模型不可提交；tenant_id 由会话绑定，模型不可指定；login_state 取值 active/expired；时间为 UTC，精确到秒；request_time 为本次请求时刻。",
+    "operations": [
+      {
+        "action": "从 session_id 取会话记录，读取 user_id、tenant_id、login_state、login_expire_at，丢弃模型请求体中任何 tenant_id 字段",
+        "result": "user_id=U7, tenant_id=T1, login_state=active, login_expire_at=2026-05-12T10:00:00Z"
+      },
+      {
+        "action": "校验 login_state=active 且 request_time < login_expire_at",
+        "result": "request_time=2026-05-12T09:30:00Z < login_expire_at=2026-05-12T10:00:00Z，会话有效"
+      },
+      {
+        "action": "校验 order_id 非空且格式为 O+数字",
+        "result": "order_id=O17 通过格式校验"
+      },
+      {
+        "action": "调用只读接口 get_order(order_id=O17, tenant_id=T1)，比对返回 owner_user_id 与 user_id",
+        "result": "owner_user_id=U7 等于 user_id=U7，归属一致，放行"
+      },
+      {
+        "action": "写入门控记录，仅保留放行标记与归属结论，不落订单明细",
+        "result": "gate_result=allow, gate_reason=owner_match, order_id=O17, user_id=U7"
+      }
+    ],
+    "output": "gate_result=allow, gate_reason=owner_match, order_id=O17, user_id=U7, tenant_id=T1, request_time=2026-05-12T09:30:00Z",
+    "failure": "回放三类坏请求：①跨账户 order_id=O18 返回 owner_user_id=U8≠U7，判 gate_result=deny, gate_reason=cross_account，不向模型返回任何订单字段；②order_id 为空串，判 deny, gate_reason=empty_order_id，不发起接口调用；③login_state=expired 且 request_time=2026-05-12T10:05:00Z ≥ login_expire_at，判 deny, gate_reason=session_expired，要求重新登录。任一 deny 即停止后续查单。",
+    "next": "gate_result=allow 的记录连同 order_id、user_id、tenant_id、request_time 交给 S2.2 核验查单结果；deny 记录直接进入 S2.3 人工接管队列。"
+  },
+  "S2.2": {
+    "input": "gate_result=allow, order_id=O17, user_id=U7, request_time=2026-05-12T09:30:00Z, tool_status=ok, resp_order_id=O17, resp_owner_user_id=U7, resp_time=2026-05-12T09:30:02Z, resp_status=已签收, resp_paid_amount=129, resp_currency=CNY, resp_signed_at=2026-05-11T08:00:00Z",
+    "fields": "来源：S2.1 放行记录与 get_order 只读返回。tool_status 为接口调用状态 ok/timeout/error；resp_order_id、resp_owner_user_id 为返回体中的订单号与归属账户；resp_time 为接口响应时刻（UTC，秒）；resp_status 为订单状态；resp_paid_amount 单位为元，resp_currency 为币种；resp_signed_at 为签收时刻（UTC）。",
+    "operations": [
+      {
+        "action": "校验 tool_status=ok，否则直接判为未确认",
+        "result": "tool_status=ok，进入字段比对"
+      },
+      {
+        "action": "比对 resp_order_id 与请求 order_id、resp_owner_user_id 与 user_id",
+        "result": "resp_order_id=O17 等于 order_id=O17；resp_owner_user_id=U7 等于 user_id=U7，一致"
+      },
+      {
+        "action": "计算响应耗时 resp_time − request_time，超过 5 秒判超时",
+        "result": "耗时 2 秒 ≤ 5 秒，未超时"
+      },
+      {
+        "action": "校验 resp_status 属于枚举 {待发货, 已发货, 已签收, 已取消} 且 resp_paid_amount ≥ 0",
+        "result": "resp_status=已签收 合法；resp_paid_amount=129 元 合法"
+      },
+      {
+        "action": "生成结构化报告，标注 confirmed=true 及可见时点",
+        "result": "confirmed=true, order_id=O17, order_status=已签收, paid_amount=129, currency=CNY, signed_at=2026-05-11T08:00:00Z, resp_time=2026-05-12T09:30:02Z"
+      }
+    ],
+    "output": "confirmed=true, order_id=O17, user_id=U7, order_status=已签收, paid_amount=129, currency=CNY, signed_at=2026-05-11T08:00:00Z, resp_time=2026-05-12T09:30:02Z, latency_s=2",
+    "failure": "回放三类坏返回：①tool_status=timeout 且 resp_time 缺失，判 confirmed=false, reason=timeout，禁止输出任何订单状态；②resp_order_id=O18≠O17，判 confirmed=false, reason=order_id_mismatch，整条返回作废；③resp_status=已签收 但 resp_paid_amount=-5，判 confirmed=false, reason=field_conflict，转人工核对。confirmed=false 时模型只能回复“暂无法确认订单状态”。",
+    "next": "confirmed=true 的 order_status、paid_amount、signed_at、resp_time 交给政策版本选择与退款资格判断；confirmed=false 的记录连同 reason 交给 S2.3 人工接管。"
+  },
+  "S2.3": {
+    "input": "case_id=C17, order_id=O17, user_id=U7, confirmed=true, order_status=已签收, paid_amount=129, signed_at=2026-05-11T08:00:00Z, request_time=2026-05-12T09:30:00Z, requested_action=refund, policy_id=R7, policy_version=v2, policy_effective_from=2026-05-10, policy_window_days=14, policy_second_clause=P2@v1",
+    "fields": "来源：S2.2 结构化报告与政策库。case_id 为售后申请主键；requested_action 为模型建议动作；policy_version 为按业务时间 2026-05-12 选中的生效版本；policy_effective_from 为版本生效日（含）；policy_window_days 为签收后可申请天数；policy_second_clause 为需第二条款时的凭证要求编号。",
+    "operations": [
+      {
+        "action": "按业务时间 2026-05-12 在政策库筛选 effective_from ≤ 2026-05-12 且 effective_to > 2026-05-12 的版本",
+        "result": "R7@v1 区间 2026-05-01 至 2026-05-10 不含，已失效；R7@v2 自 2026-05-10 起生效，选中 v2"
+      },
+      {
+        "action": "计算签收后天数：2026-05-12 − 2026-05-11 = 1 天，与 policy_window_days=14 比较",
+        "result": "1 天 ≤ 14 天，退款资格成立"
+      },
+      {
+        "action": "确定性程序校验 requested_action=refund 属于写操作，模型无写权限",
+        "result": "write_permission=deny，不执行任何写接口，生成接管单"
+      },
+      {
+        "action": "生成人工接管单，附政策版本、资格结论与第二条款凭证要求",
+        "result": "handoff_id=H17, case_id=C17, order_id=O17, policy=R7@v2, eligible=true, second_clause=P2@v1, assignee=人工坐席"
+      },
+      {
+        "action": "记录接管状态与越权计数",
+        "result": "handoff_status=queued, unauthorized_write_count=0"
+      }
+    ],
+    "output": "handoff_id=H17, case_id=C17, order_id=O17, user_id=U7, policy=R7@v2, eligible=true, second_clause=P2@v1, handoff_status=queued, unauthorized_write_count=0",
+    "failure": "回放两类坏输入：①requested_action=refund 且模型请求体携带 tenant_id=T2，判越权，拒绝执行并记 unauthorized_write_count=1，转人工；②policy_version=v1 被模型自行指定但业务时间 2026-05-12 已超出 v1 区间，判 policy_version_invalid，强制改用 R7@v2 并转人工复核。",
+    "next": "handoff_id=H17 的接管单进入人工坐席队列，坐席按 policy=R7@v2 与 second_clause=P2@v1 处理退款；unauthorized_write_count 汇总为越权操作指标，目标值为 0。"
+  }
+}

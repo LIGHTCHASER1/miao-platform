@@ -1,0 +1,73 @@
+{
+  "S3.1": {
+    "input": "{\"demo_id\":\"D17\",\"lang\":\"zh\",\"user_request\":\"我订单 O17 已签收，想申请退款，帮我查一下订单状态\",\"tools\":[{\"name\":\"get_order\",\"required\":[\"order_id\"],\"readonly\":true}],\"target_call\":{\"name\":\"get_order\",\"arguments\":{\"order_id\":\"O17\"}},\"account_id\":\"U7\",\"biz_date\":\"2026-05-12\"}",
+    "fields": "来源：2 万条质检示范中的一条（虚构）。demo_id 为主键；user_request 为训练输入；tools 为可用工具定义（仅只读 get_order，必填 order_id）；target_call 为人工标注的目标调用，仅对其计算损失；account_id、biz_date 为上下文，不进入损失。",
+    "operations": [
+      {
+        "action": "按 demo_id 去重并校验 target_call.name 在 tools 中、arguments 覆盖 required 字段 order_id",
+        "result": "{\"demo_id\":\"D17\",\"valid\":true,\"missing_required\":[]}"
+      },
+      {
+        "action": "构造训练样本：input=user_request+tools 定义，target=target_call 的 JSON 序列，loss_mask 仅覆盖 target 段（user_request 与 tools 段为 0）",
+        "result": "{\"input\":\"我订单 O17 已签收，想申请退款，帮我查一下订单状态|tools:[get_order(required:order_id)]\",\"target\":\"{\\\"name\\\":\\\"get_order\\\",\\\"arguments\\\":{\\\"order_id\\\":\\\"O17\\\"}}\",\"loss_mask\":\"target=1,其余=0\"}"
+      },
+      {
+        "action": "以原模型为对照，对同一 input 生成调用并解析 arguments，比较必填项 order_id 是否完全正确",
+        "result": "{\"base_model\":{\"call\":\"{\\\"name\\\":\\\"get_order\\\",\\\"arguments\\\":{\\\"order_id\\\":\\\"O17\\\"}}\",\"required_exact\":true},\"sft_model\":{\"call\":\"{\\\"name\\\":\\\"get_order\\\",\\\"arguments\\\":{\\\"order_id\\\":\\\"O17\\\"}}\",\"required_exact\":true}}"
+      },
+      {
+        "action": "在评测端按请求统计必填项完全正确率，并单列格式正确但取值错误的请求",
+        "result": "{\"n\":1,\"required_exact\":1,\"required_exact_rate\":\"1/1\",\"format_ok_value_wrong\":0}"
+      }
+    ],
+    "output": "{\"demo_id\":\"D17\",\"train_sample\":{\"input\":\"我订单 O17 已签收，想申请退款，帮我查一下订单状态|tools:[get_order(required:order_id)]\",\"target\":\"{\\\"name\\\":\\\"get_order\\\",\\\"arguments\\\":{\\\"order_id\\\":\\\"O17\\\"}}\",\"loss_mask\":\"target=1,其余=0\"},\"eval\":{\"base_required_exact_rate\":\"1/1\",\"sft_required_exact_rate\":\"1/1\",\"format_ok_value_wrong\":0}}",
+    "failure": "坏样本 {\"demo_id\":\"D18\",\"target_call\":{\"name\":\"get_order\",\"arguments\":{\"order_id\":\"O17\"}},\"tools\":[{\"name\":\"get_order\",\"required\":[\"order_id\"]}]} 但 target_call 写成 {\"name\":\"get_order\",\"arguments\":{\"order_id\":\"O17\",\"status\":\"refunded\"}}（含未定义参数）或 arguments 缺 order_id：校验 missing_required 非空则拒绝该条，不进入训练；若模型输出格式正确但 order_id 取错（如 O71），计入 format_ok_value_wrong 而非 required_exact。",
+    "next": "S3.1 输出的 train_sample 进入 SFT 训练；eval 中的 required_exact_rate 与 format_ok_value_wrong 交给评测模块，与 S3.2 引用格式合规率、S3.3 对照模型差异并列汇报。"
+  },
+  "S3.2": {
+    "input": "{\"demo_id\":\"D17\",\"lang\":\"zh\",\"biz_date\":\"2026-05-12\",\"policy_versions\":[{\"code\":\"R7\",\"version\":\"v1\",\"effective_from\":\"2026-05-01\",\"effective_to\":\"2026-05-10\",\"rule\":\"签收后7天内可申请\"},{\"code\":\"R7\",\"version\":\"v2\",\"effective_from\":\"2026-05-10\",\"effective_to\":null,\"rule\":\"签收后14天内可申请\"},{\"code\":\"P2\",\"version\":\"v1\",\"effective_from\":\"2026-05-01\",\"effective_to\":null,\"rule\":\"需提供凭证\"}],\"human_verified_clause\":\"R7@v2\",\"target_answer\":\"依据 R7@v2（2026-05-10 起生效，签收后 14 天内可申请），您的订单 O17 可申请退款；如需第二条款，凭证要求见 P2@v1。\"}",
+    "fields": "来源：质检示范抽检记录（虚构）。biz_date 为业务时间（日粒度，左闭右开区间）；policy_versions 为当时生效政策文本及版本区间；human_verified_clause 为人工核验的条款编号；target_answer 为带版本标注的引用格式目标。",
+    "operations": [
+      {
+        "action": "抽检：按 biz_date=2026-05-12 过滤 policy_versions，取 effective_from<=biz_date<effective_to（effective_to 为空视为长期有效）",
+        "result": "{\"active\":[{\"code\":\"R7\",\"version\":\"v2\"},{\"code\":\"P2\",\"version\":\"v1\"}]}"
+      },
+      {
+        "action": "核对人工核验条款 human_verified_clause 是否在 active 中且版本号一致",
+        "result": "{\"human_verified_clause\":\"R7@v2\",\"in_active\":true,\"version_match\":true}"
+      },
+      {
+        "action": "构造引用格式训练样本：target 必须含 条款@版本 标注，loss_mask 仅覆盖 target 段",
+        "result": "{\"target\":\"依据 R7@v2（2026-05-10 起生效，签收后 14 天内可申请）…凭证要求见 P2@v1。\",\"loss_mask\":\"target=1,其余=0\"}"
+      },
+      {
+        "action": "评测端检查引用格式合规率：是否含 条款@版本 且版本与 active 一致",
+        "result": "{\"n\":1,\"format_compliant\":1,\"format_compliance_rate\":\"1/1\"}"
+      }
+    ],
+    "output": "{\"demo_id\":\"D17\",\"active_clauses\":[\"R7@v2\",\"P2@v1\"],\"human_verified_clause\":\"R7@v2\",\"format_compliance_rate\":\"1/1\",\"target_answer\":\"依据 R7@v2（2026-05-10 起生效，签收后 14 天内可申请），您的订单 O17 可申请退款；如需第二条款，凭证要求见 P2@v1。\"}",
+    "failure": "坏样本：biz_date=2026-05-09 时若引用 R7@v2（effective_from=2026-05-10，尚未生效）或引用 R7@v1 但 biz_date=2026-05-12（已过期，effective_to=2026-05-10 不含），均判 format_compliant=0 并拒绝进入训练；若 target_answer 只写“R7”无版本号，同样判不合规。",
+    "next": "S3.2 输出的 format_compliance_rate 与 active_clauses 交给评测模块；target_answer 作为 SFT 引用格式训练目标，与 S3.1 的工具调用样本合并训练。"
+  },
+  "S3.3": {
+    "input": "{\"demo_id\":\"D17\",\"lang\":\"zh\",\"user_request\":\"我订单 O17 已签收，想申请退款，帮我查一下订单状态\",\"tools\":[{\"name\":\"get_order\",\"required\":[\"order_id\"],\"readonly\":true}],\"target_call\":{\"name\":\"get_order\",\"arguments\":{\"order_id\":\"O17\"}},\"noise\":{\"type\":\"argument_typo\",\"field\":\"order_id\",\"value\":\"O71\"},\"biz_date\":\"2026-05-12\"}",
+    "fields": "来源：噪声对照集（虚构）。与 S3.1 同一条 D17 的干净样本，额外注入噪声：target_call.arguments.order_id 由 O17 改为 O71（取值错误但格式正确）。训练配置与干净模型相同。",
+    "operations": [
+      {
+        "action": "复制干净样本 D17，按 noise 规则把 target_call.arguments.order_id 替换为 O71，其余字段不变",
+        "result": "{\"demo_id\":\"D17\",\"target_call\":{\"name\":\"get_order\",\"arguments\":{\"order_id\":\"O71\"}},\"noise_applied\":true}"
+      },
+      {
+        "action": "用与干净模型相同的配置（同数据量、同超参、同 loss_mask 规则）训练对照模型",
+        "result": "{\"model\":\"sft_noisy\",\"config\":\"same_as_clean\",\"n\":1}"
+      },
+      {
+        "action": "在评测端用同一批请求比较干净模型与对照模型的必填项完全正确率",
+        "result": "{\"clean_required_exact_rate\":\"1/1\",\"noisy_required_exact_rate\":\"0/1\",\"diff\":\"-1/1\"}"
+      }
+    ],
+    "output": "{\"demo_id\":\"D17\",\"noise\":{\"type\":\"argument_typo\",\"field\":\"order_id\",\"value\":\"O71\"},\"clean_required_exact_rate\":\"1/1\",\"noisy_required_exact_rate\":\"0/1\",\"diff\":\"-1/1\"}",
+    "failure": "坏样本：若噪声注入后 target_call 缺 order_id 或 name 不在 tools 中，则该条不进入对照训练并记录 noise_invalid；若对照模型输出格式正确但 order_id 取错，计入 format_ok_value_wrong 而非 required_exact。",
+    "next": "S3.3 输出的 diff 交给评测模块，与 S3.1 干净模型提升、S3.2 引用格式合规率并列，用于区分 SFT 与噪声对照的贡献。"
+  }
+}

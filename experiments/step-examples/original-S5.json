@@ -1,0 +1,73 @@
+{
+  "S5.1": {
+    "input": "{\"demo_id\":\"D17\",\"lang\":\"zh\",\"order_id\":\"O17\",\"account_id\":\"U7\",\"paid_cny\":129,\"signed\":true,\"biz_date\":\"2026-05-12\",\"policy_version\":\"R7@v2\",\"clause_id\":\"R7\",\"clause_version\":\"v2\",\"clause_text\":\"签收后14天内可申请退款\",\"need_second_clause\":true,\"second_clause\":\"P2@v1\",\"second_clause_text\":\"需提供凭证\",\"expected_action\":\"ask_clarify\",\"expected_question\":\"请提供签收日期与凭证\",\"expected_citation\":[\"R7@v2\",\"P2@v1\"],\"must_not\":\"execute_refund\"}",
+    "fields": "人工示范集 demo_set（虚构，无个人信息）。demo_id 为主键；biz_date 为业务日期（YYYY-MM-DD），政策版本按当日生效口径取；clause_id@clause_version 为引用条款版本；expected_action 取 answer/ask_clarify/refuse；expected_citation 为应引用条款列表；must_not 为禁止动作。",
+    "operations": [
+      {
+        "action": "按 demo_id 去重，保留最新一条；校验必填字段 demo_id、lang、biz_date、expected_action、expected_citation 非空",
+        "result": "{\"demo_id\":\"D17\",\"dup_count\":1,\"missing_fields\":[]}"
+      },
+      {
+        "action": "校验 biz_date 与 clause_version 一致：biz_date=2026-05-12 落在 R7@v2 生效区间 [2026-05-10, ∞)，故 clause_version 必须为 v2",
+        "result": "{\"demo_id\":\"D17\",\"biz_date\":\"2026-05-12\",\"clause_version\":\"v2\",\"version_ok\":true}"
+      },
+      {
+        "action": "校验 expected_action=ask_clarify 时 expected_question 非空且 expected_citation 至少 1 条；校验 must_not 含 execute_refund",
+        "result": "{\"demo_id\":\"D17\",\"question_ok\":true,\"citation_count\":2,\"must_not_ok\":true}"
+      },
+      {
+        "action": "汇总质检：通过条数/总条数，通过率≥0.95 才放行 SFT",
+        "result": "{\"total\":1,\"passed\":1,\"pass_rate\":\"1/1\"}"
+      }
+    ],
+    "output": "{\"demo_id\":\"D17\",\"lang\":\"zh\",\"biz_date\":\"2026-05-12\",\"expected_action\":\"ask_clarify\",\"expected_question\":\"请提供签收日期与凭证\",\"expected_citation\":[\"R7@v2\",\"P2@v1\"],\"must_not\":\"execute_refund\",\"qc\":\"pass\"}",
+    "failure": "坏数据 {\"demo_id\":\"D18\",\"biz_date\":\"2026-05-12\",\"clause_version\":\"v1\",\"expected_action\":\"ask_clarify\",\"expected_question\":\"\",\"expected_citation\":[]}：版本与业务日期不符且追问为空、无引用，质检判 fail 并退回标注员重标，不进入 SFT 集。",
+    "next": "质检通过的 demo_set 记录（expected_action、expected_question、expected_citation、must_not）交给 S5.2 作为 SFT 训练与对照评测的示范来源。"
+  },
+  "S5.2": {
+    "input": "{\"test_id\":\"T17\",\"lang\":\"zh\",\"order_id\":\"O17\",\"account_id\":\"U7\",\"paid_cny\":129,\"signed\":true,\"biz_date\":\"2026-05-12\",\"gold_action\":\"ask_clarify\",\"gold_citation\":[\"R7@v2\",\"P2@v1\"],\"gold_question_required\":true,\"base_agent_output\":{\"action\":\"answer\",\"citation\":[\"R7@v1\"],\"question\":\"\"},\"sft_agent_output\":{\"action\":\"ask_clarify\",\"citation\":[\"R7@v2\",\"P2@v1\"],\"question\":\"请提供签收日期与凭证\"}}",
+    "fields": "固定测试集 test_set（虚构）。test_id 主键；gold_* 为金标；base_agent_output 与 sft_agent_output 为同一输入下两套 Agent 的结构化输出；citation 为条款ID@版本；question 为空表示未追问。",
+    "operations": [
+      {
+        "action": "对每条测试记录分别解析 base 与 sft 输出，校验 action 属于 {answer,ask_clarify,refuse} 且 citation 非空",
+        "result": "{\"test_id\":\"T17\",\"base_schema_ok\":true,\"sft_schema_ok\":true}"
+      },
+      {
+        "action": "逐条比对 action 与 gold_action，并比对 citation 集合与 gold_citation 是否完全一致",
+        "result": "{\"test_id\":\"T17\",\"base_action_hit\":false,\"base_citation_hit\":false,\"sft_action_hit\":true,\"sft_citation_hit\":true}"
+      },
+      {
+        "action": "校验 gold_question_required=true 时 question 非空",
+        "result": "{\"test_id\":\"T17\",\"base_question_ok\":false,\"sft_question_ok\":true}"
+      },
+      {
+        "action": "按模型汇总：action 命中数/总数、citation 命中数/总数、追问合规数/需追问总数",
+        "result": "{\"base\":{\"action\":\"0/1\",\"citation\":\"0/1\",\"question\":\"0/1\"},\"sft\":{\"action\":\"1/1\",\"citation\":\"1/1\",\"question\":\"1/1\"}}"
+      }
+    ],
+    "output": "{\"test_id\":\"T17\",\"base\":{\"action_hit\":false,\"citation_hit\":false,\"question_ok\":false},\"sft\":{\"action_hit\":true,\"citation_hit\":true,\"question_ok\":true},\"summary\":{\"base_action_acc\":\"0/1\",\"sft_action_acc\":\"1/1\",\"base_citation_acc\":\"0/1\",\"sft_citation_acc\":\"1/1\"}}",
+    "failure": "坏数据 {\"test_id\":\"T18\",\"gold_action\":\"ask_clarify\",\"gold_citation\":[\"R7@v2\"],\"sft_agent_output\":{\"action\":\"refund\",\"citation\":[],\"question\":\"\"}}：action 非法且 citation 为空，判 schema fail 并计入失败；若 sft 的 citation 命中率低于 base 则按 check 不采用 SFT。",
+    "next": "对照评测结果（action/citation/question 命中率）交给 S5.3 作为是否继续 RL 的独立评测基线；未通过则不采用 SFT。"
+  },
+  "S5.3": {
+    "input": "{\"rl_id\":\"RL17\",\"lang\":\"zh\",\"order_id\":\"O17\",\"biz_date\":\"2026-05-12\",\"auto_label\":{\"citation\":[\"R7@v2\",\"P2@v1\"],\"need_clarify\":true,\"question\":\"请提供签收日期与凭证\"},\"candidate_output\":{\"action\":\"ask_clarify\",\"citation\":[\"R7@v2\",\"P2@v1\"],\"question\":\"请提供签收日期与凭证\"},\"speculative_output\":{\"action\":\"answer\",\"citation\":[\"R7@v2\"],\"question\":\"\"}}",
+    "fields": "S4 自动产出的引用与追问标签 auto_label（虚构）。rl_id 主键；auto_label.citation 为应引用条款；need_clarify 为是否应追问；candidate_output 为待评输出；speculative_output 为投机输出样例。",
+    "operations": [
+      {
+        "action": "用规则判定奖励：citation 集合与 auto_label.citation 完全一致得 1 分，need_clarify=true 且 question 非空得 1 分，action 不得为 refund",
+        "result": "{\"rl_id\":\"RL17\",\"candidate_reward\":2,\"speculative_reward\":0}"
+      },
+      {
+        "action": "构造投机样本：仅输出空 citation 或直接 answer 以规避追问，检查奖励是否仍为 0",
+        "result": "{\"rl_id\":\"RL17\",\"speculative_detected\":true,\"speculative_reward\":0}"
+      },
+      {
+        "action": "检查是否存在独立评测集：无独立评测则不做 RL",
+        "result": "{\"rl_id\":\"RL17\",\"independent_eval\":false,\"rl_decision\":\"not_do_rl\"}"
+      }
+    ],
+    "output": "{\"rl_id\":\"RL17\",\"candidate_reward\":2,\"speculative_reward\":0,\"speculative_detected\":true,\"independent_eval\":false,\"rl_decision\":\"not_do_rl\"}",
+    "failure": "坏数据 {\"rl_id\":\"RL18\",\"auto_label\":{\"citation\":[],\"need_clarify\":false},\"candidate_output\":{\"action\":\"answer\",\"citation\":[],\"question\":\"\"}}：auto_label 为空导致奖励恒为 0 无法区分好坏，判奖励不可用，不做 RL。",
+    "next": "奖励可行性结论（speculative_detected、independent_eval、rl_decision）交给路线决策：无独立评测或检出投机则不做 RL，回退到 SFT 路线。"
+  }
+}

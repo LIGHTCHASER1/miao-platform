@@ -1,0 +1,52 @@
+.flowBar,.simStatus{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.flowBar select{padding:6px 9px;background:#fafaff;border-radius:8px;border:1px solid #dfdfef;max-width:42%;min-width:0;font-size:13px}.flowBar select:first-child{font-weight:600;color:#4339a2;flex:1}
+#flowTools{padding:9px 15px;border-bottom:1px solid #e6e7f2}.flowBar button,.sim button,.nextLinks button{padding:6px 10px;font-size:12px;border-radius:8px;background:#eceaff;color:#5442c2}
+.flowBar button{margin-left:auto}.flowHint{color:#6d748d;font-size:12px;margin-top:6px;max-height:46px;overflow:auto}
+#legend:has(+ #flowTools:not([hidden])){padding:8px 14px;gap:7px}.flowBar button:hover,.nextLinks button:hover,.sim button:hover{background:#dedaff}.sim{font-size:12px;max-height:168px;overflow:auto;background:#f8f9fc;border-radius:10px;margin-top:8px;padding:9px 12px}.sim button{display:inline-flex;margin:3px 6px 3px 0}.sim button:disabled{opacity:.4;cursor:default}.simStatus{justify-content:space-between}.simStatus button{padding:3px 8px;margin:0;background:transparent}.sim summary{cursor:pointer;color:#6254be}
+.nextLinks{border-top:1px solid #e9ebf5;padding:10px 0 0;margin:12px 0;font-size:12px}.nextLinks b{color:#707991}.nextLinks button{margin:5px 0;width:100%;text-align:left}
+#map.workflow{padding:0;position:absolute;isolation:isolate}
+.workflow svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.workflow .forward,.workflow .loop{stroke:#92a0bf;stroke-width:1.7;fill:none;stroke-linejoin:round}
+.workflow .loop{stroke:#ce7a35;stroke-dasharray:6 4}.workflow path.lit{stroke:#6652dc;stroke-width:2.6}
+.flowNode{position:absolute;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 8px;border-radius:12px;line-height:1.3;font-size:14px;background:white;box-shadow:0 3px 9px #2123490a;border:1px solid #d4daea;text-align:center}
+.flowNode small{font-size:11px;color:var(--accent,#666dae);font-weight:600}.flowNode span{font-size:11px;color:#767d90}.flowNode.action{border-top:3px solid var(--accent)}.flowNode.future{border-style:dashed}
+.flowNode.decision{background:#fff5dc;border-color:#e7bd6e;color:#854b0f;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);padding:6px 23px;border-radius:0;box-shadow:inset 0 0 26px #d89631a6;font-size:13px}
+.flowNode.decision small{color:#905518;font-size:11px}.flowNode.decision b{max-width:85%}
+.flowNode.fork,.flowNode.join{color:#224b81;background:#e8f2ff;border:1px solid #97b7e5;border-left:5px double #457bc6;border-right:5px double #457bc6;font-size:13px}.flowNode.fork small,.flowNode.join small{color:#3e658e}
+.flowNode.end{border-radius:50px;color:#13695e;background:#e4f7f0;border-color:#9ed6c5;font-size:13px}.flowNode.end small{color:#277d6f}
+.flowNode:hover,.flowNode[aria-pressed=true],.flowNode.passed{box-shadow:0 0 0 3px #d3cdff;border-color:#6857cd}
+.flowNode.decision:hover,.flowNode.decision[aria-pressed=true],.flowNode.decision.passed{background:#ffde91}
+.edgeLabel{border-radius:6px;border:1px solid #d9dfeb;background:#fff;transform:translate(-50%,-50%);color:#505e7f;line-height:18px;font-size:11px;padding:1px 5px;position:absolute;white-space:nowrap;z-index:1}
+.edgeLabel.backEdge{background:#fff3e7;border-color:#f0d2b3;color:#a0541a;writing-mode:vertical-rl;padding:6px 1px}
+/* The page owns vertical scrolling. Only a deliberately wide graph pans sideways. */
+#layout:has(.workflow){height:auto;align-items:start}
+.canvas:has(.workflow){height:auto;min-height:0;overflow:clip;scroll-margin-top:6px}
+#space:has(.workflow){flex:none;overflow-x:auto;overflow-y:hidden;overscroll-behavior:auto;cursor:auto}
+#board:has(.workflow){overflow:clip}
+#flowTools:has(.sim:not([hidden])){position:sticky;top:0;z-index:3;background:white;box-shadow:0 2px 6px #20234a0a}
+#flowTools:has(.sim:not([hidden])) + #space .flowNode{scroll-margin-top:265px}
+@media(min-width:1120px){
+ #layout:has(.workflow)>aside{position:sticky;top:12px;align-self:stretch;min-height:0;max-height:calc(100dvh - 24px);contain:size}
+}
+.canvas:has(.workflow) .cap,.canvas:has(.workflow) footer{padding-block:8px}
+.canvas:has(.workflow) #legend{padding-block:6px}
+.canvas:has(.workflow) #flowTools{padding-block:7px}
+@media(max-width:650px){.flowBar select{max-width:54%;font-size:12px;padding:4px}.flowBar{gap:5px}.flowBar button{padding:5px}.flowBar select:nth-child(2){max-width:28%}.canvas:has(.workflow) #legend .tag{display:none}}
+
+.talkHead,.talkFoot,.quick{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.talkToggle,.talkSend{color:#fff;background:#5e46ce;border-radius:8px;padding:6px 12px;font-weight:600;font-size:13px}
+.talkToggle:hover,.talkSend:hover{color:white;background:#4932b2}
+.quick button,.talkTransfer{background:#efedff;color:#5039b2;border-radius:7px;padding:5px 9px;font-size:12px}
+.reasonBlock{border-left:3px solid #58aa99;padding:12px 14px;background:#f1faf8;border-radius:3px 10px 10px 3px;font-size:13px;margin:14px 0}
+.reasonBlock b{color:#176e60}.reasonBlock p{margin:2px 0 10px}.reasonBlock p:last-child{margin-bottom:0}
+.nodeTalk{margin:8px 0 16px;padding:10px;background:#f7f6ff;border-radius:12px;border:1px solid #e7e3fb}
+.talkHead,.talkFoot{font-size:12px;color:#686689}.talkHead{gap:10px}.talkFoot{margin-top:6px}
+.talkStatus{flex:1;min-width:56px}.nodeTalk button:disabled{opacity:.55;cursor:progress}
+.nodeTalk textarea{background:white;resize:vertical;border:1px solid #d7cfef;outline-color:#7c62ec;padding:9px 10px;width:100%;border-radius:9px;display:block;color:#29283b;font:inherit;line-height:1.5}
+.messages{max-height:min(32vh,345px);overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;scrollbar-width:thin;font-size:13px;line-height:1.75}
+.messages:not(:empty){margin-top:10px;border-top:1px solid #e5e2fa}
+.quick{margin:10px 0;gap:4px}.talkUser,.talkReply{padding:8px 11px;border-radius:10px;margin-top:10px}
+.talkUser{margin-left:auto;max-width:90%;width:fit-content;background:#eae6ff;color:#4636a3}
+.talkReply{background:white;line-height:1.8}.talkReply:before{display:block;content:"Pi · DeepSeek";font-size:11px;color:#6250c1;font-weight:700;margin-bottom:4px}
+@media(max-width:670px){.talkToggle,.talkSend{font-size:12px}.talkFoot{gap:4px}}
+.talkFoot select{font:inherit;color:#49465e;background:white;border:1px solid #dcd6ef;border-radius:7px;padding:5px 3px;max-width:100%}
+@media(max-width:500px){.talkFoot .talkStatus{order:5;flex-basis:100%}.talkFoot .talkSend{margin-left:auto}}

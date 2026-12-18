@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3ClinearGradient%20id%3D%22g%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%239781ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%235238ce%22%2F%3E%3C%2FlinearGradient%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%2210%22%20fill%3D%22url%28%23g%29%22%2F%3E%3Ctext%20x%3D%2215%22%20y%3D%2223.5%22%20font-family%3D%22Georgia%2Cserif%22%20font-weight%3D%22bold%22%20font-style%3D%22italic%22%20font-size%3D%2221%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3EM%3C%2Ftext%3E%3C%2Fsvg%3E">
+<title>开放问题库 · Miao‘s Platform</title>
+<link rel="stylesheet" href="/research.css"><link rel="stylesheet" href="/case-layout.css"><link rel="stylesheet" href="/cases.css">
+<script type="module" src="/cases.js"></script>
+</head>
+<body>
+<header><div class="wrap bar"><a href="/" class="logo"><b>M</b>Miao‘s Platform</a>
+<div class="links"><a href="/">对话</a><a href="/cases" aria-current="page">问题库</a><a href="/research">调研</a><a href="/tasks">任务</a></div></div></header>
+<main class="shell">
+  <div class="intro"><div><h1>开放问题库</h1><p id="stats">正在载入实验结果…</p></div>
+    <div class="view-actions"><button id="export"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>导出案例</button></div>
+  </div>
+  <div id="layout" hidden>
+    <aside id="rail"><label class="finder"><svg viewBox="0 0 24 24"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14M15 15l6 6"/></svg><input id="query" type="search" placeholder="筛选场景、方法或数据集" aria-label="筛选问题"></label>
+    <div id="listing"></div></aside>
+    <section class="content">
+      <div class="compact"><select id="mobileSource" aria-label="选择垂类"></select><select id="mobileCase" aria-label="选择开放问题"></select></div>
+      <article class="hero card"><div class="eyebrow"><span id="index"></span><span id="source"></span><span id="type"></span></div>
+        <h2 id="question"></h2>
+        <div class="measure"><div><strong id="percent"></strong><span id="number"></span></div><div class="captionText" id="countLabel"></div></div>
+        <div id="bars"></div><p id="scope"></p>
+        <div class="insight"><b>从数据里看</b><p id="finding"></p></div>
+      </article>
+      <article class="card examples">
+        <div class="row"><h2>样本回放</h2><div class="pages"><button id="prev" aria-label="上一条">‹</button><span id="page"></span><button id="next" aria-label="下一条">›</button></div></div>
+        <div id="sample" aria-live="polite"></div>
+        <div id="dots"></div>
+        <p class="muted">按标记分层展示 8 条关注样本和 4 条对照。行号从 1 开始，不计表头。上方指标按全部评测记录计算。</p>
+      </article>
+    </section>
+    <section class="side">
+      <article class="card study">
+        <div class="row"><h2>下一步实验</h2><span class="flag">待验证</span></div>
+        <div class="step"><b>01</b><div><h4>建议改动</h4><p id="idea"></p></div></div>
+        <div class="step"><b>02</b><div><h4>公平对照</h4><p id="control"></p></div></div>
+        <div class="step"><b>03</b><div><h4>放弃条件</h4><p id="reject"></p></div></div>
+        <details class="alternate"><summary>换个假设再试</summary><p id="alternative"></p></details>
+        <div class="buttons"><a id="chat" class="primary">带入对话 <span>↗</span></a><a id="task">＋ 建实验任务</a></div>
+        <div id="existing"></div>
+      </article>
+      <article class="card origin"><div class="row"><h2>数据与复现</h2><span id="kind"></span></div>
+        <a id="dataset" class="src" target="_blank" rel="noopener noreferrer"></a>
+        <p id="credit" class="muted"></p><p><a id="license" target="_blank" rel="noopener noreferrer"></a></p>
+        <h4>基线做法</h4><p id="method"></p><h4>解释边界</h4><p id="limit"></p>
+        <details><summary>复现脚本与文件指纹</summary><div id="protocol"></div></details>
+      </article>
+    </section>
+  </div>
+</main>
+</body></html>

@@ -1,0 +1,20 @@
+[Unit]
+Description=Pi Studio task planning and dataset storage
+After=network.target
+[Service]
+User=pi-studio
+Group=pi-studio
+WorkingDirectory=/opt/pi-studio
+EnvironmentFile=/etc/pi-studio/deepseek.env
+ExecStart=/opt/pi-studio/runtime/node /opt/pi-studio/server.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/pi-studio/data
+PrivateTmp=yes
+UMask=0077
+MemoryMax=650M
+[Install]
+WantedBy=multi-user.target

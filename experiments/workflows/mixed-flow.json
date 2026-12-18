@@ -1,0 +1,316 @@
+{
+  "lanes": [
+    {
+      "controls": [
+        {
+          "id": "d_perm",
+          "name": "查单权限判定",
+          "rule": "字段：权限校验结果 perm_status（allow / deny / invalid_session / empty_order_id）。allow 才进入查单；deny、invalid_session、empty_order_id 一律不查单。假设：登录会话身份为唯一可信来源，模型提交的订单号不可信。",
+          "type": "decision"
+        },
+        {
+          "id": "d_order",
+          "name": "查单结果可信判定",
+          "rule": "字段：order_status（found / not_found / timeout / conflict）。found 才可输出已确认订单状态；not_found 输出未查到订单；timeout 且未重试可退避后重查一次；conflict 不输出已确认状态。假设：重试上限 1 次，仅对只读查单重试。",
+          "type": "decision"
+        },
+        {
+          "id": "d_policy",
+          "name": "政策证据可用判定",
+          "rule": "字段：evidence_state（valid / no_evidence / time_unknown）。valid 才可引用；time_unknown 先追问业务时间；no_evidence 走拒答回退。假设：业务时间缺失时不得默认取当前时间。",
+          "type": "decision"
+        },
+        {
+          "id": "end_answer",
+          "name": "答复或转人工",
+          "rule": "输出：带版本标注的政策引用与订单状态答复；或拒答/追问业务时间；或转人工复核工单（含权限校验结果与失败原因）。",
+          "type": "end"
+        },
+        {
+          "id": "end_deny",
+          "name": "拒绝并记录",
+          "rule": "输出：拒绝答复与越权/失效登录审计记录，不返回任何订单数据。",
+          "type": "end"
+        },
+        {
+          "id": "wait",
+          "type": "end",
+          "name": "追问关键信息",
+          "rule": "不做判断，补齐后重新发起。"
+        },
+        {
+          "id": "handoff",
+          "type": "end",
+          "name": "转人工核对",
+          "rule": "保留失败回执和时间戳。"
+        }
+      ],
+      "edges": [
+        {
+          "from": "S2.1",
+          "retries": 0,
+          "to": "d_perm",
+          "when": ""
+        },
+        {
+          "from": "d_perm",
+          "retries": 0,
+          "to": "S2.2",
+          "when": "允许"
+        },
+        {
+          "from": "d_perm",
+          "retries": 0,
+          "to": "end_deny",
+          "when": "拒绝或无效"
+        },
+        {
+          "from": "S2.2",
+          "retries": 0,
+          "to": "d_order",
+          "when": ""
+        },
+        {
+          "from": "d_order",
+          "retries": 0,
+          "to": "S4.1",
+          "when": "已查到"
+        },
+        {
+          "from": "d_order",
+          "retries": 1,
+          "to": "S2.2",
+          "when": "退避后重查"
+        },
+        {
+          "from": "d_order",
+          "retries": 0,
+          "to": "S2.3",
+          "when": "冲突或耗尽"
+        },
+        {
+          "from": "d_order",
+          "retries": 0,
+          "to": "wait",
+          "when": "查无订单"
+        },
+        {
+          "from": "S4.1",
+          "retries": 0,
+          "to": "S4.2",
+          "when": ""
+        },
+        {
+          "from": "S4.2",
+          "retries": 0,
+          "to": "d_policy",
+          "when": ""
+        },
+        {
+          "from": "d_policy",
+          "retries": 0,
+          "to": "end_answer",
+          "when": "有效"
+        },
+        {
+          "from": "d_policy",
+          "retries": 0,
+          "to": "S4.3",
+          "when": "缺有效证据"
+        },
+        {
+          "from": "d_policy",
+          "retries": 0,
+          "to": "wait",
+          "when": "时间未知"
+        },
+        {
+          "from": "S4.3",
+          "retries": 0,
+          "to": "handoff",
+          "when": ""
+        },
+        {
+          "from": "S2.3",
+          "retries": 0,
+          "to": "handoff",
+          "when": ""
+        }
+      ],
+      "name": "在线售后查单与政策引用",
+      "start": "S2.1",
+      "trigger": "用户发起售后请求，需要实时查单并引用当时生效的政策版本"
+    },
+    {
+      "controls": [
+        {
+          "id": "end_data",
+          "name": "数据产物封存",
+          "rule": "输出：固定样本清单的训练/验证/测试分区、跨分区用户重叠率与近重复率报告、训练期未发布政策测试组、噪声对照子集（噪声比例可控）。测试集在模型与流程配置冻结后只评一次。",
+          "type": "end"
+        }
+      ],
+      "edges": [
+        {
+          "from": "S1.1",
+          "retries": 0,
+          "to": "S1.2",
+          "when": ""
+        },
+        {
+          "from": "S1.2",
+          "retries": 0,
+          "to": "S1.3",
+          "when": ""
+        },
+        {
+          "from": "S1.3",
+          "retries": 0,
+          "to": "end_data",
+          "when": ""
+        }
+      ],
+      "name": "离线数据准备与切分",
+      "start": "S1.1",
+      "trigger": "已有 2 万条经质检的多语言工具调用示范，需要产出可复用的训练/验证/测试分区与噪声对照集"
+    },
+    {
+      "controls": [
+        {
+          "id": "d_cite",
+          "name": "引用示范可用判定",
+          "rule": "字段：cite_demo_ready（ready / not_ready）。ready 表示示范已抽检具备当时生效的政策文本与人工核验的条款编号，才可启动引用格式微调；not_ready 则本流程只交付工具参数微调与噪声对照产物。假设：引用格式微调依赖该抽检结论，未通过不得训练。",
+          "type": "decision"
+        },
+        {
+          "id": "end_sft",
+          "name": "模型产物封存",
+          "rule": "输出：干净微调模型、含噪对照模型、原模型基线，以及必填项完全正确率与格式正确但取值错误的样本清单；若引用示范可用，另输出引用格式微调模型与引用格式合规率。",
+          "type": "end"
+        }
+      ],
+      "edges": [
+        {
+          "from": "S3.1",
+          "retries": 0,
+          "to": "S3.3",
+          "when": ""
+        },
+        {
+          "from": "S3.3",
+          "retries": 0,
+          "to": "d_cite",
+          "when": ""
+        },
+        {
+          "from": "d_cite",
+          "retries": 0,
+          "to": "S3.2",
+          "when": "具备示范"
+        },
+        {
+          "from": "d_cite",
+          "retries": 0,
+          "to": "end_sft",
+          "when": "暂不具备"
+        },
+        {
+          "from": "S3.2",
+          "retries": 0,
+          "to": "end_sft",
+          "when": ""
+        }
+      ],
+      "name": "SFT 训练与噪声对照",
+      "start": "S3.1",
+      "trigger": "数据分区封存后，需要产出干净微调模型与含噪对照模型"
+    },
+    {
+      "name": "离线评估 · 消融实验",
+      "trigger": "冻结相同工具、候选模型与测试集，独立运行两项评分。",
+      "start": "compare",
+      "controls": [
+        {
+          "id": "compare",
+          "type": "fork",
+          "name": "并行运行评分",
+          "rule": "共用逐题配对数据，各指标使用自己的分母。"
+        },
+        {
+          "id": "merge",
+          "type": "join",
+          "name": "配对合并",
+          "rule": "两项都完整后再计算四组差异。"
+        },
+        {
+          "id": "gate",
+          "type": "decision",
+          "name": "组合值得保留？",
+          "rule": "同时检查准确性、版本有效性和成本，缺少结果时不上线。"
+        },
+        {
+          "id": "keep",
+          "type": "end",
+          "name": "保留简单基线",
+          "rule": "记录失败条件。"
+        },
+        {
+          "id": "trial",
+          "type": "end",
+          "name": "影子验证组合",
+          "rule": "批准后单独安排灰度。"
+        }
+      ],
+      "edges": [
+        {
+          "from": "compare",
+          "to": "S5.1",
+          "when": "参数",
+          "retries": 0
+        },
+        {
+          "from": "compare",
+          "to": "S5.2",
+          "when": "引用",
+          "retries": 0
+        },
+        {
+          "from": "S5.1",
+          "to": "merge",
+          "when": "",
+          "retries": 0
+        },
+        {
+          "from": "S5.2",
+          "to": "merge",
+          "when": "",
+          "retries": 0
+        },
+        {
+          "from": "merge",
+          "to": "S5.3",
+          "when": "",
+          "retries": 0
+        },
+        {
+          "from": "S5.3",
+          "to": "gate",
+          "when": "",
+          "retries": 0
+        },
+        {
+          "from": "gate",
+          "to": "keep",
+          "when": "不达标",
+          "retries": 0
+        },
+        {
+          "from": "gate",
+          "to": "trial",
+          "when": "满足条件",
+          "retries": 0
+        }
+      ]
+    }
+  ]
+}

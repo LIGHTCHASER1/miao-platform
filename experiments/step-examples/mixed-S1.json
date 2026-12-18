@@ -1,0 +1,77 @@
+{
+  "S1.1": {
+    "input": "{\"export_id\":\"E-9001\",\"session_id\":\"S-17\",\"user_id\":\"U7\",\"event_time\":\"2026-05-12T09:10:00+08:00\",\"lang\":\"zh\",\"order_id\":\"O17\",\"policy_ref\":\"R7@v2\",\"qc_pass\":true}；{\"export_id\":\"E-9002\",\"session_id\":\"S-17\",\"user_id\":\"U7\",\"event_time\":\"2026-05-12T09:10:00+08:00\",\"lang\":\"zh\",\"order_id\":\"O17\",\"policy_ref\":\"R7@v2\",\"qc_pass\":true}；{\"export_id\":\"E-9003\",\"session_id\":\"S-18\",\"user_id\":\"U8\",\"event_time\":\"2026-04-20T14:00:00+08:00\",\"lang\":\"en\",\"order_id\":\"O18\",\"policy_ref\":\"R7@v1\",\"qc_pass\":true}",
+    "fields": "来源：质检通过的 2 万条多语言工具调用示范导出。export_id 为导出主键；session_id 为会话键；user_id 为账户键；event_time 为业务事件时间（ISO8601，+08:00，按日切分）；policy_ref 为当时生效政策版本；qc_pass 为质检标记。可见时点：仅使用 event_time 及之前可见字段，不使用任何未来标签。",
+    "operations": [
+      {
+        "action": "按 export_id 去重，保留首次出现记录",
+        "result": "E-9001、E-9002、E-9003 三条均保留（export_id 互不相同）"
+      },
+      {
+        "action": "按 session_id 去重：同一会话重复导出只保留 event_time 最早的一条，其余丢弃",
+        "result": "S-17 保留 E-9001，丢弃 E-9002；剩余 E-9001、E-9003"
+      },
+      {
+        "action": "按 event_time 日期切分：<2026-04-30 为 train，2026-04-30 至 2026-05-09 为 valid，>=2026-05-10 为 test",
+        "result": "E-9003(2026-04-20)→train；E-9001(2026-05-12)→test"
+      },
+      {
+        "action": "冻结各分区样本清单并写入 manifest（记录 export_id 列表与条数），test 清单加封存标记 sealed=true",
+        "result": "manifest: train=[E-9003](1条), valid=[](0条), test=[E-9001](1条, sealed=true)"
+      }
+    ],
+    "output": "{\"manifest_id\":\"M-2026-05\",\"train\":{\"export_ids\":[\"E-9003\"],\"n\":1},\"valid\":{\"export_ids\":[],\"n\":0},\"test\":{\"export_ids\":[\"E-9001\"],\"n\":1,\"sealed\":true},\"dedup\":{\"by_export_id\":0,\"by_session_id\":1}}",
+    "failure": "坏数据：E-9002 与 E-9001 同 session_id=S-17 但 event_time 相差 3 小时（重复导出）。处理：按 session_id 去重保留最早 E-9001，E-9002 记入 dropped 清单不进入任何分区；若同一 session_id 跨分区（如 E-9001 在 test、E-9002 在 train），整组会话归入最晚分区 test，避免同会话泄漏。",
+    "next": "S1.2 读取 manifest 中各分区的 export_id 清单，按 user_id 做分组一致性检查；S1.3 只从 train 分区抽取样本构造噪声对照集。"
+  },
+  "S1.2": {
+    "input": "{\"export_id\":\"E-9001\",\"session_id\":\"S-17\",\"user_id\":\"U7\",\"event_time\":\"2026-05-12T09:10:00+08:00\",\"policy_ref\":\"R7@v2\",\"partition\":\"test\"}；{\"export_id\":\"E-9003\",\"session_id\":\"S-18\",\"user_id\":\"U8\",\"event_time\":\"2026-04-20T14:00:00+08:00\",\"policy_ref\":\"R7@v1\",\"partition\":\"train\"}；{\"export_id\":\"E-9004\",\"session_id\":\"S-19\",\"user_id\":\"U7\",\"event_time\":\"2026-04-25T10:00:00+08:00\",\"policy_ref\":\"R7@v1\",\"partition\":\"train\"}",
+    "fields": "来源：S1.1 输出的分区清单。user_id 为账户键（分组键）；session_id 为会话键；event_time 为业务事件时间；policy_ref 为政策版本（R7@v1 生效 2026-05-01 含至 2026-05-10 不含，R7@v2 自 2026-05-10 起）；partition 为 S1.1 分配的分区。",
+    "operations": [
+      {
+        "action": "按 user_id 分组，检查同一 user_id 是否出现在多个分区",
+        "result": "U7 出现在 train(E-9004) 与 test(E-9001)；U8 仅在 train(E-9003)"
+      },
+      {
+        "action": "冲突处理：同一 user_id 跨分区时，整组会话归入最晚分区（test），从较早分区移除",
+        "result": "U7 的 E-9004 从 train 移入 test；train 剩 E-9003(U8)，test 含 E-9001、E-9004(U7)"
+      },
+      {
+        "action": "计算跨分区用户重叠率 = 跨分区 user_id 数 / 总 user_id 数",
+        "result": "重叠 user_id=0（U7 已整组归 test，U8 仅 train），总 user_id=2，重叠率=0/2=0.0"
+      },
+      {
+        "action": "标记测试期新政策：test 分区中 policy_ref 的生效起始日 >= 2026-05-10 的记录",
+        "result": "E-9001 policy_ref=R7@v2 生效 2026-05-10 → 新政策覆盖=1/2 条 test 记录（E-9004 为 R7@v1，不计）"
+      }
+    ],
+    "output": "{\"group_manifest\":{\"train\":{\"export_ids\":[\"E-9003\"],\"user_ids\":[\"U8\"]},\"test\":{\"export_ids\":[\"E-9001\",\"E-9004\"],\"user_ids\":[\"U7\"]}},\"cross_partition_user_overlap_rate\":\"0/2=0.0\",\"near_duplicate_rate\":\"0/3=0.0\",\"test_new_policy_coverage\":\"1/2=0.5\"}",
+    "failure": "坏数据：E-9004(user_id=U7, train) 与 E-9001(user_id=U7, test) 同用户跨分区。处理：不丢弃，整组 U7 会话归入 test，train 中移除 E-9004；若移除后 train 为空则回退到上一版 manifest 并告警。",
+    "next": "S1.3 从 train 分区（E-9003 等）抽取样本构造噪声对照集；评测阶段用 test 分区中 R7@v2 记录检验版本切换正确性。"
+  },
+  "S1.3": {
+    "input": "{\"export_id\":\"E-9003\",\"session_id\":\"S-18\",\"user_id\":\"U8\",\"event_time\":\"2026-04-20T14:00:00+08:00\",\"lang\":\"en\",\"order_id\":\"O18\",\"policy_ref\":\"R7@v1\",\"tool_call\":\"get_order(order_id='O18')\",\"tool_result\":\"{\\\"order_id\\\":\\\"O18\\\",\\\"paid\\\":129,\\\"status\\\":\\\"signed\\\"}\",\"qc_pass\":true}",
+    "fields": "来源：S1.1/S1.2 的 train 分区样本。tool_call 为只读查单调用；tool_result 为返回字段；qc_pass 为质检标记。噪声对照仅从 train 抽取，不触碰 test。",
+    "operations": [
+      {
+        "action": "从 train 分区按固定随机种子抽样 10% 作为噪声对照候选",
+        "result": "候选 1 条：E-9003"
+      },
+      {
+        "action": "按噪声类型注入：以 30% 概率替换 tool_result 中 paid 为错误值（129→999），以 20% 概率删除 policy_ref 字段",
+        "result": "E-9003 命中 paid 替换：tool_result.paid=999；policy_ref 保留 R7@v1"
+      },
+      {
+        "action": "记录噪声标记 noise_type 与原始值，写入噪声对照集",
+        "result": "noise_type=paid_corrupt, original_paid=129, corrupted_paid=999"
+      },
+      {
+        "action": "统计噪声比例 = 含噪样本数 / 对照集总数，校验 <= 设定上限 0.3",
+        "result": "含噪 1/1=1.0 超过上限 0.3 → 该批拒绝，回退重抽（示例仅 1 条，实际按批校验）"
+      }
+    ],
+    "output": "{\"noise_set_id\":\"N-2026-05\",\"source_partition\":\"train\",\"records\":[{\"export_id\":\"E-9003\",\"noise_type\":\"paid_corrupt\",\"original_paid\":129,\"corrupted_paid\":999,\"policy_ref\":\"R7@v1\"}],\"noise_ratio\":\"1/1=1.0\",\"limit\":0.3,\"accepted\":false}",
+    "failure": "坏数据：注入后 noise_ratio=1.0 超过上限 0.3。处理：整批拒绝并回退，按种子重抽或降低注入概率至 0.1 后重算；若仍超限则告警人工复核。",
+    "next": "SFT 对照训练读取噪声对照集，与干净 train 分区混合训练，比较噪声比例对工具调用准确率的影响；test 分区保持封存不参与。"
+  }
+}

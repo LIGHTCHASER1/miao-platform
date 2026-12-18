@@ -1,0 +1,1329 @@
+{
+  "question": "假设已有 2 万条经过质检的多语言工具调用示范，如何让售后助手实时查单、引用正确版本的政策，并分别衡量 Agent 和 SFT 的贡献？",
+  "graph": {
+    "title": "多语言售后助手 · Agent + SFT",
+    "primary": "harness",
+    "reason": "数据切分后并行开展两项工作。Agent 查实时订单、检索政策并核对权限，SFT 学习稳定的参数结构。合并后，用同一套冻结样本分别测量两者贡献。",
+    "agent": "每次请求都查询实时状态，仅执行经过程序鉴权的只读操作。没有有效凭证时追问或交给人工。",
+    "sft": "只用训练分区拟合工具选择和参数，不把动态订单和政策写进权重。引用格式训练取决于示范是否带有可靠的条款标注。",
+    "rl": "暂缓。先用回放和人工复核建立可重复的判分标准，再检查是否能通过拒答或虚报成功取得高分。",
+    "steps": [
+      {
+        "key": "S1",
+        "parts": [
+          {
+            "name": "时间切分",
+            "method": "data",
+            "phase": "now",
+            "input": "两万条示范",
+            "action": "按事件时间划分早期训练、中期验证、最近测试。划分前去除同一会话的重复导出，固定各分区的样本清单。",
+            "basis": "按时间切分能模拟先训练再面对新政策的情况。",
+            "expected": "封存测试集",
+            "check": "只在验证集选择阈值，最终测试集在模型与流程配置冻结后只评一次。",
+            "refs": [],
+            "key": "S1.1",
+            "example": {
+              "input": "{\"export_id\":\"E-9001\",\"session_id\":\"S-17\",\"user_id\":\"U7\",\"event_time\":\"2026-05-12T09:10:00+08:00\",\"lang\":\"zh\",\"order_id\":\"O17\",\"policy_ref\":\"R7@v2\",\"qc_pass\":true}；{\"export_id\":\"E-9002\",\"session_id\":\"S-17\",\"user_id\":\"U7\",\"event_time\":\"2026-05-12T09:10:00+08:00\",\"lang\":\"zh\",\"order_id\":\"O17\",\"policy_ref\":\"R7@v2\",\"qc_pass\":true}；{\"export_id\":\"E-9003\",\"session_id\":\"S-18\",\"user_id\":\"U8\",\"event_time\":\"2026-04-20T14:00:00+08:00\",\"lang\":\"en\",\"order_id\":\"O18\",\"policy_ref\":\"R7@v1\",\"qc_pass\":true}",
+              "fields": "来源：质检通过的 2 万条多语言工具调用示范导出。export_id 为导出主键；session_id 为会话键；user_id 为账户键；event_time 为业务事件时间（ISO8601，+08:00，按日切分）；policy_ref 为当时生效政策版本；qc_pass 为质检标记。可见时点：仅使用 event_time 及之前可见字段，不使用任何未来标签。",
+              "operations": [
+                {
+                  "action": "按 export_id 去重，保留首次出现记录",
+                  "result": "E-9001、E-9002、E-9003 三条均保留（export_id 互不相同）"
+                },
+                {
+                  "action": "按 session_id 去重：同一会话重复导出只保留 event_time 最早的一条，其余丢弃",
+                  "result": "S-17 保留 E-9001，丢弃 E-9002；剩余 E-9001、E-9003"
+                },
+                {
+                  "action": "按 event_time 日期切分：<2026-04-30 为 train，2026-04-30 至 2026-05-09 为 valid，>=2026-05-10 为 test",
+                  "result": "E-9003(2026-04-20)→train；E-9001(2026-05-12)→test"
+                },
+                {
+                  "action": "冻结各分区样本清单并写入 manifest（记录 export_id 列表与条数），test 清单加封存标记 sealed=true",
+                  "result": "manifest: train=[E-9003](1条), valid=[](0条), test=[E-9001](1条, sealed=true)"
+                }
+              ],
+              "output": "{\"manifest_id\":\"M-2026-05\",\"train\":{\"export_ids\":[\"E-9003\"],\"n\":1},\"valid\":{\"export_ids\":[],\"n\":0},\"test\":{\"export_ids\":[\"E-9001\"],\"n\":1,\"sealed\":true},\"dedup\":{\"by_export_id\":0,\"by_session_id\":1}}",
+              "failure": "坏数据：E-9002 与 E-9001 同 session_id=S-17 但 event_time 相差 3 小时（重复导出）。处理：按 session_id 去重保留最早 E-9001，E-9002 记入 dropped 清单不进入任何分区；若同一 session_id 跨分区（如 E-9001 在 test、E-9002 在 train），整组会话归入最晚分区 test，避免同会话泄漏。",
+              "next": "S1.2 读取 manifest 中各分区的 export_id 清单，按 user_id 做分组一致性检查；S1.3 只从 train 分区抽取样本构造噪声对照集。"
+            },
+            "ground": {
+              "kind": "engineering",
+              "premise": "每条示范都与当时有效的政策相关。",
+              "tradeoff": "随机打乱会让未来政策进入训练集。",
+              "runtime": ""
+            }
+          },
+          {
+            "name": "独立分组",
+            "method": "data",
+            "phase": "now",
+            "input": "切分后数据",
+            "action": "同一用户的会话保持在同一分区。另留一组训练期间尚未发布的政策，用来测试版本切换。",
+            "basis": "按订单和会话分组，再核对政策版本，减少相同事实被反复记忆。",
+            "expected": "分组清单",
+            "check": "报告跨分区用户重叠率、近重复率与测试期新政策覆盖。",
+            "refs": [],
+            "key": "S1.2",
+            "example": {
+              "input": "{\"export_id\":\"E-9001\",\"session_id\":\"S-17\",\"user_id\":\"U7\",\"event_time\":\"2026-05-12T09:10:00+08:00\",\"policy_ref\":\"R7@v2\",\"partition\":\"test\"}；{\"export_id\":\"E-9003\",\"session_id\":\"S-18\",\"user_id\":\"U8\",\"event_time\":\"2026-04-20T14:00:00+08:00\",\"policy_ref\":\"R7@v1\",\"partition\":\"train\"}；{\"export_id\":\"E-9004\",\"session_id\":\"S-19\",\"user_id\":\"U7\",\"event_time\":\"2026-04-25T10:00:00+08:00\",\"policy_ref\":\"R7@v1\",\"partition\":\"train\"}",
+              "fields": "来源：S1.1 输出的分区清单。user_id 为账户键（分组键）；session_id 为会话键；event_time 为业务事件时间；policy_ref 为政策版本（R7@v1 生效 2026-05-01 含至 2026-05-10 不含，R7@v2 自 2026-05-10 起）；partition 为 S1.1 分配的分区。",
+              "operations": [
+                {
+                  "action": "按 user_id 分组，检查同一 user_id 是否出现在多个分区",
+                  "result": "U7 出现在 train(E-9004) 与 test(E-9001)；U8 仅在 train(E-9003)"
+                },
+                {
+                  "action": "冲突处理：同一 user_id 跨分区时，整组会话归入最晚分区（test），从较早分区移除",
+                  "result": "U7 的 E-9004 从 train 移入 test；train 剩 E-9003(U8)，test 含 E-9001、E-9004(U7)"
+                },
+                {
+                  "action": "计算跨分区用户重叠率 = 跨分区 user_id 数 / 总 user_id 数",
+                  "result": "重叠 user_id=0（U7 已整组归 test，U8 仅 train），总 user_id=2，重叠率=0/2=0.0"
+                },
+                {
+                  "action": "标记测试期新政策：test 分区中 policy_ref 的生效起始日 >= 2026-05-10 的记录",
+                  "result": "E-9001 policy_ref=R7@v2 生效 2026-05-10 → 新政策覆盖=1/2 条 test 记录（E-9004 为 R7@v1，不计）"
+                }
+              ],
+              "output": "{\"group_manifest\":{\"train\":{\"export_ids\":[\"E-9003\"],\"user_ids\":[\"U8\"]},\"test\":{\"export_ids\":[\"E-9001\",\"E-9004\"],\"user_ids\":[\"U7\"]}},\"cross_partition_user_overlap_rate\":\"0/2=0.0\",\"near_duplicate_rate\":\"0/3=0.0\",\"test_new_policy_coverage\":\"1/2=0.5\"}",
+              "failure": "坏数据：E-9004(user_id=U7, train) 与 E-9001(user_id=U7, test) 同用户跨分区。处理：不丢弃，整组 U7 会话归入 test，train 中移除 E-9004；若移除后 train 为空则回退到上一版 manifest 并告警。",
+              "next": "S1.3 从 train 分区（E-9003 等）抽取样本构造噪声对照集；评测阶段用 test 分区中 R7@v2 记录检验版本切换正确性。"
+            },
+            "ground": {
+              "kind": "engineering",
+              "premise": "同一订单可能有多轮对话和不同语言副本。",
+              "tradeoff": "仅按行随机抽取会把近重复内容分到两侧。",
+              "runtime": ""
+            }
+          },
+          {
+            "name": "噪声对照",
+            "method": "data",
+            "phase": "now",
+            "input": "质检示范",
+            "action": "构造含噪子集作SFT对照",
+            "basis": "指令微调综述可用于设计示范数据实验。人为加噪是本方案的稳健性检验。",
+            "expected": "噪声对照集",
+            "check": "噪声比例可控",
+            "refs": [
+              "W4416296080"
+            ],
+            "key": "S1.3",
+            "example": {
+              "input": "{\"export_id\":\"E-9003\",\"session_id\":\"S-18\",\"user_id\":\"U8\",\"event_time\":\"2026-04-20T14:00:00+08:00\",\"lang\":\"en\",\"order_id\":\"O18\",\"policy_ref\":\"R7@v1\",\"tool_call\":\"get_order(order_id='O18')\",\"tool_result\":\"{\\\"order_id\\\":\\\"O18\\\",\\\"paid\\\":129,\\\"status\\\":\\\"signed\\\"}\",\"qc_pass\":true}",
+              "fields": "来源：S1.1/S1.2 的 train 分区样本。tool_call 为只读查单调用；tool_result 为返回字段；qc_pass 为质检标记。噪声对照仅从 train 抽取，不触碰 test。",
+              "operations": [
+                {
+                  "action": "从 train 分区按固定随机种子抽样 10% 作为噪声对照候选",
+                  "result": "候选 1 条：E-9003"
+                },
+                {
+                  "action": "按噪声类型注入：以 30% 概率替换 tool_result 中 paid 为错误值（129→999），以 20% 概率删除 policy_ref 字段",
+                  "result": "E-9003 命中 paid 替换：tool_result.paid=999；policy_ref 保留 R7@v1"
+                },
+                {
+                  "action": "记录噪声标记 noise_type 与原始值，写入噪声对照集",
+                  "result": "noise_type=paid_corrupt, original_paid=129, corrupted_paid=999"
+                },
+                {
+                  "action": "统计噪声比例 = 含噪样本数 / 对照集总数，校验 <= 设定上限 0.3",
+                  "result": "含噪 1/1=1.0 超过上限 0.3 → 该批拒绝，回退重抽（示例仅 1 条，实际按批校验）"
+                }
+              ],
+              "output": "{\"noise_set_id\":\"N-2026-05\",\"source_partition\":\"train\",\"records\":[{\"export_id\":\"E-9003\",\"noise_type\":\"paid_corrupt\",\"original_paid\":129,\"corrupted_paid\":999,\"policy_ref\":\"R7@v1\"}],\"noise_ratio\":\"1/1=1.0\",\"limit\":0.3,\"accepted\":false}",
+              "failure": "坏数据：注入后 noise_ratio=1.0 超过上限 0.3。处理：整批拒绝并回退，按种子重抽或降低注入概率至 0.1 后重算；若仍超限则告警人工复核。",
+              "next": "SFT 对照训练读取噪声对照集，与干净 train 分区混合训练，比较噪声比例对工具调用准确率的影响；test 分区保持封存不参与。"
+            },
+            "ground": {
+              "kind": "hypothesis",
+              "premise": "即使经过审核，部分示范也可能含错误参数。",
+              "tradeoff": "先测不同噪声水平的影响，再判断是否值得追加人工清洗。",
+              "runtime": ""
+            }
+          }
+        ],
+        "name": "数据切分与质检",
+        "action": "按时间切分并独立分组，防政策版本泄漏",
+        "basis": "示范已质检，但时间切分与分组需自建",
+        "expected": "训练/测试无版本泄漏",
+        "check": "测试集含新政策版本，泄漏率0",
+        "refs": [],
+        "ground": {
+          "kind": "hypothesis",
+          "premise": "示例假设已有两万条审核示范。",
+          "tradeoff": "若示范不能追溯时间或客户，先补元数据，避免切分结果失真。",
+          "runtime": ""
+        }
+      },
+      {
+        "key": "S2",
+        "parts": [
+          {
+            "name": "查单前核验权限",
+            "method": "harness",
+            "phase": "now",
+            "input": "工具调用请求",
+            "action": "从登录会话取用户身份，在只读接口校验订单归属。模型只能提交订单号，不能自行指定租户。",
+            "basis": "工具调用研究提示需要关注不可信输入。此处的租户校验是本方案的工程要求。",
+            "expected": "门控拦截非法调用",
+            "check": "对跨账户请求、空订单号、已失效登录分别回放。若返回越权数据则停止。",
+            "refs": [
+              "W7168250952"
+            ],
+            "key": "S2.1",
+            "example": {
+              "input": "session_id=S-9001, user_id=U7, tenant_id=T1, login_state=active, login_expire_at=2026-05-12T10:00:00Z, request_time=2026-05-12T09:30:00Z, tool=get_order, order_id=O17",
+              "fields": "来源：售后助手会话日志与只读查单接口。session_id 为登录会话主键；user_id 为登录态解析出的账户，模型不可提交；tenant_id 由会话绑定，模型不可指定；login_state 取值 active/expired；时间为 UTC，精确到秒；request_time 为本次请求时刻。",
+              "operations": [
+                {
+                  "action": "从 session_id 取会话记录，读取 user_id、tenant_id、login_state、login_expire_at，丢弃模型请求体中任何 tenant_id 字段",
+                  "result": "user_id=U7, tenant_id=T1, login_state=active, login_expire_at=2026-05-12T10:00:00Z"
+                },
+                {
+                  "action": "校验 login_state=active 且 request_time < login_expire_at",
+                  "result": "request_time=2026-05-12T09:30:00Z < login_expire_at=2026-05-12T10:00:00Z，会话有效"
+                },
+                {
+                  "action": "校验 order_id 非空且格式为 O+数字",
+                  "result": "order_id=O17 通过格式校验"
+                },
+                {
+                  "action": "调用只读接口 get_order(order_id=O17, tenant_id=T1)，比对返回 owner_user_id 与 user_id",
+                  "result": "owner_user_id=U7 等于 user_id=U7，归属一致，放行"
+                },
+                {
+                  "action": "写入门控记录，仅保留放行标记与归属结论，不落订单明细",
+                  "result": "gate_result=allow, gate_reason=owner_match, order_id=O17, user_id=U7"
+                }
+              ],
+              "output": "gate_result=allow, gate_reason=owner_match, order_id=O17, user_id=U7, tenant_id=T1, request_time=2026-05-12T09:30:00Z",
+              "failure": "回放三类坏请求：①跨账户 order_id=O18 返回 owner_user_id=U8≠U7，判 gate_result=deny, gate_reason=cross_account，不向模型返回任何订单字段；②order_id 为空串，判 deny, gate_reason=empty_order_id，不发起接口调用；③login_state=expired 且 request_time=2026-05-12T10:05:00Z ≥ login_expire_at，判 deny, gate_reason=session_expired，要求重新登录。任一 deny 即停止后续查单。",
+              "next": "gate_result=allow 的记录连同 order_id、user_id、tenant_id、request_time 交给 S2.2 核验查单结果；deny 记录直接进入 S2.3 人工接管队列。"
+            },
+            "ground": {
+              "kind": "engineering",
+              "premise": "订单号是用户输入，不能单独证明归属。",
+              "tradeoff": "仅在输出端过滤，会让未授权信息进入模型上下文。",
+              "runtime": ""
+            }
+          },
+          {
+            "name": "核验查单结果",
+            "method": "harness",
+            "phase": "now",
+            "input": "工具返回结果",
+            "action": "对比订单号、响应状态和返回时间。无订单、超时或响应冲突时，禁止输出已确认的订单状态。",
+            "basis": "失败报告研究提供评测方向，订单字段的校验规则需要单独验证。",
+            "expected": "结构化报告",
+            "check": "虚假成功率下降",
+            "refs": [
+              "W7214752453"
+            ],
+            "key": "S2.2",
+            "example": {
+              "input": "gate_result=allow, order_id=O17, user_id=U7, request_time=2026-05-12T09:30:00Z, tool_status=ok, resp_order_id=O17, resp_owner_user_id=U7, resp_time=2026-05-12T09:30:02Z, resp_status=已签收, resp_paid_amount=129, resp_currency=CNY, resp_signed_at=2026-05-11T08:00:00Z",
+              "fields": "来源：S2.1 放行记录与 get_order 只读返回。tool_status 为接口调用状态 ok/timeout/error；resp_order_id、resp_owner_user_id 为返回体中的订单号与归属账户；resp_time 为接口响应时刻（UTC，秒）；resp_status 为订单状态；resp_paid_amount 单位为元，resp_currency 为币种；resp_signed_at 为签收时刻（UTC）。",
+              "operations": [
+                {
+                  "action": "校验 tool_status=ok，否则直接判为未确认",
+                  "result": "tool_status=ok，进入字段比对"
+                },
+                {
+                  "action": "比对 resp_order_id 与请求 order_id、resp_owner_user_id 与 user_id",
+                  "result": "resp_order_id=O17 等于 order_id=O17；resp_owner_user_id=U7 等于 user_id=U7，一致"
+                },
+                {
+                  "action": "计算响应耗时 resp_time − request_time，超过 5 秒判超时",
+                  "result": "耗时 2 秒 ≤ 5 秒，未超时"
+                },
+                {
+                  "action": "校验 resp_status 属于枚举 {待发货, 已发货, 已签收, 已取消} 且 resp_paid_amount ≥ 0",
+                  "result": "resp_status=已签收 合法；resp_paid_amount=129 元 合法"
+                },
+                {
+                  "action": "生成结构化报告，标注 confirmed=true 及可见时点",
+                  "result": "confirmed=true, order_id=O17, order_status=已签收, paid_amount=129, currency=CNY, signed_at=2026-05-11T08:00:00Z, resp_time=2026-05-12T09:30:02Z"
+                }
+              ],
+              "output": "confirmed=true, order_id=O17, user_id=U7, order_status=已签收, paid_amount=129, currency=CNY, signed_at=2026-05-11T08:00:00Z, resp_time=2026-05-12T09:30:02Z, latency_s=2",
+              "failure": "回放三类坏返回：①tool_status=timeout 且 resp_time 缺失，判 confirmed=false, reason=timeout，禁止输出任何订单状态；②resp_order_id=O18≠O17，判 confirmed=false, reason=order_id_mismatch，整条返回作废；③resp_status=已签收 但 resp_paid_amount=-5，判 confirmed=false, reason=field_conflict，转人工核对。confirmed=false 时模型只能回复“暂无法确认订单状态”。",
+              "next": "confirmed=true 的 order_status、paid_amount、signed_at、resp_time 交给政策版本选择与退款资格判断；confirmed=false 的记录连同 reason 交给 S2.3 人工接管。"
+            },
+            "ground": {
+              "kind": "engineering",
+              "premise": "查单超时和查无订单代表不同业务状态。",
+              "tradeoff": "将异常统一当作空结果会导致误答。",
+              "runtime": ""
+            }
+          },
+          {
+            "name": "转交人工复核",
+            "method": "harness",
+            "phase": "now",
+            "input": "高风险售后操作",
+            "action": "确定性程序校验权限并支持人工接管",
+            "basis": "τ-bench 可借鉴的是业务终态核对。转交条件由本业务规则定义。",
+            "expected": "接管流程",
+            "check": "越权操作0",
+            "refs": [
+              "E01"
+            ],
+            "key": "S2.3",
+            "example": {
+              "input": "case_id=C17, order_id=O17, user_id=U7, confirmed=true, order_status=已签收, paid_amount=129, signed_at=2026-05-11T08:00:00Z, request_time=2026-05-12T09:30:00Z, requested_action=refund, policy_id=R7, policy_version=v2, policy_effective_from=2026-05-10, policy_window_days=14, policy_second_clause=P2@v1",
+              "fields": "来源：S2.2 结构化报告与政策库。case_id 为售后申请主键；requested_action 为模型建议动作；policy_version 为按业务时间 2026-05-12 选中的生效版本；policy_effective_from 为版本生效日（含）；policy_window_days 为签收后可申请天数；policy_second_clause 为需第二条款时的凭证要求编号。",
+              "operations": [
+                {
+                  "action": "按业务时间 2026-05-12 在政策库筛选 effective_from ≤ 2026-05-12 且 effective_to > 2026-05-12 的版本",
+                  "result": "R7@v1 区间 2026-05-01 至 2026-05-10 不含，已失效；R7@v2 自 2026-05-10 起生效，选中 v2"
+                },
+                {
+                  "action": "计算签收后天数：2026-05-12 − 2026-05-11 = 1 天，与 policy_window_days=14 比较",
+                  "result": "1 天 ≤ 14 天，退款资格成立"
+                },
+                {
+                  "action": "确定性程序校验 requested_action=refund 属于写操作，模型无写权限",
+                  "result": "write_permission=deny，不执行任何写接口，生成接管单"
+                },
+                {
+                  "action": "生成人工接管单，附政策版本、资格结论与第二条款凭证要求",
+                  "result": "handoff_id=H17, case_id=C17, order_id=O17, policy=R7@v2, eligible=true, second_clause=P2@v1, assignee=人工坐席"
+                },
+                {
+                  "action": "记录接管状态与越权计数",
+                  "result": "handoff_status=queued, unauthorized_write_count=0"
+                }
+              ],
+              "output": "handoff_id=H17, case_id=C17, order_id=O17, user_id=U7, policy=R7@v2, eligible=true, second_clause=P2@v1, handoff_status=queued, unauthorized_write_count=0",
+              "failure": "回放两类坏输入：①requested_action=refund 且模型请求体携带 tenant_id=T2，判越权，拒绝执行并记 unauthorized_write_count=1，转人工；②policy_version=v1 被模型自行指定但业务时间 2026-05-12 已超出 v1 区间，判 policy_version_invalid，强制改用 R7@v2 并转人工复核。",
+              "next": "handoff_id=H17 的接管单进入人工坐席队列，坐席按 policy=R7@v2 与 second_clause=P2@v1 处理退款；unauthorized_write_count 汇总为越权操作指标，目标值为 0。"
+            },
+            "ground": {
+              "kind": "engineering",
+              "premise": "出现不可恢复的接口冲突时，缺少自动判断依据。",
+              "tradeoff": "过早转人工增加排队，过度重试则延长等待。按错误类型分流。",
+              "runtime": ""
+            }
+          }
+        ],
+        "name": "Agent 查单与权限",
+        "action": "把授权、工具调用和结果核验分开。只有查单接口返回与请求匹配的有效记录，助手才可报告成功。",
+        "basis": "相关研究分别讨论受干扰时的工具调用与失败后的报告行为，能否迁移到售后系统仍取决于回放结果。",
+        "expected": "可审计的只读查询流程",
+        "check": "不安全动作率与虚假成功率下降",
+        "refs": [
+          "W7168250952",
+          "W7214752453"
+        ],
+        "ground": {
+          "kind": "requirement",
+          "premise": "只读查单仍须确认用户是否有权查看。",
+          "tradeoff": "模型只能提出查询请求，服务端负责鉴权和执行。",
+          "runtime": ""
+        }
+      },
+      {
+        "key": "S3",
+        "parts": [
+          {
+            "name": "微调工具参数",
+            "method": "sft",
+            "phase": "now",
+            "input": "质检示范",
+            "action": "把每条示范转成用户请求、可用工具和目标调用。仅对目标调用计算训练损失，保留原模型作为对照。",
+            "basis": "指令微调综述支持示范学习的思路，LoRA 提供参数高效的适配方法。具体语言和参数准确率需要实测。",
+            "expected": "参数正确率提升",
+            "check": "用相同工具定义比较微调前后必填项完全正确率。单列格式正确但取值错误的请求。",
+            "refs": [
+              "W4416296080",
+              "E08"
+            ],
+            "key": "S3.1",
+            "example": {
+              "input": "{\"demo_id\":\"D17\",\"lang\":\"zh\",\"user_request\":\"我订单 O17 已签收，想申请退款，帮我查一下订单状态\",\"tools\":[{\"name\":\"get_order\",\"required\":[\"order_id\"],\"readonly\":true}],\"target_call\":{\"name\":\"get_order\",\"arguments\":{\"order_id\":\"O17\"}},\"account_id\":\"U7\",\"biz_date\":\"2026-05-12\"}",
+              "fields": "来源：2 万条质检示范中的一条（虚构）。demo_id 为主键；user_request 为训练输入；tools 为可用工具定义（仅只读 get_order，必填 order_id）；target_call 为人工标注的目标调用，仅对其计算损失；account_id、biz_date 为上下文，不进入损失。",
+              "operations": [
+                {
+                  "action": "按 demo_id 去重并校验 target_call.name 在 tools 中、arguments 覆盖 required 字段 order_id",
+                  "result": "{\"demo_id\":\"D17\",\"valid\":true,\"missing_required\":[]}"
+                },
+                {
+                  "action": "构造训练样本：input=user_request+tools 定义，target=target_call 的 JSON 序列，loss_mask 仅覆盖 target 段（user_request 与 tools 段为 0）",
+                  "result": "{\"input\":\"我订单 O17 已签收，想申请退款，帮我查一下订单状态|tools:[get_order(required:order_id)]\",\"target\":\"{\\\"name\\\":\\\"get_order\\\",\\\"arguments\\\":{\\\"order_id\\\":\\\"O17\\\"}}\",\"loss_mask\":\"target=1,其余=0\"}"
+                },
+                {
+                  "action": "以原模型为对照，对同一 input 生成调用并解析 arguments，比较必填项 order_id 是否完全正确",
+                  "result": "{\"base_model\":{\"call\":\"{\\\"name\\\":\\\"get_order\\\",\\\"arguments\\\":{\\\"order_id\\\":\\\"O17\\\"}}\",\"required_exact\":true},\"sft_model\":{\"call\":\"{\\\"name\\\":\\\"get_order\\\",\\\"arguments\\\":{\\\"order_id\\\":\\\"O17\\\"}}\",\"required_exact\":true}}"
+                },
+                {
+                  "action": "在评测端按请求统计必填项完全正确率，并单列格式正确但取值错误的请求",
+                  "result": "{\"n\":1,\"required_exact\":1,\"required_exact_rate\":\"1/1\",\"format_ok_value_wrong\":0}"
+                }
+              ],
+              "output": "{\"demo_id\":\"D17\",\"train_sample\":{\"input\":\"我订单 O17 已签收，想申请退款，帮我查一下订单状态|tools:[get_order(required:order_id)]\",\"target\":\"{\\\"name\\\":\\\"get_order\\\",\\\"arguments\\\":{\\\"order_id\\\":\\\"O17\\\"}}\",\"loss_mask\":\"target=1,其余=0\"},\"eval\":{\"base_required_exact_rate\":\"1/1\",\"sft_required_exact_rate\":\"1/1\",\"format_ok_value_wrong\":0}}",
+              "failure": "坏样本 {\"demo_id\":\"D18\",\"target_call\":{\"name\":\"get_order\",\"arguments\":{\"order_id\":\"O17\"}},\"tools\":[{\"name\":\"get_order\",\"required\":[\"order_id\"]}]} 但 target_call 写成 {\"name\":\"get_order\",\"arguments\":{\"order_id\":\"O17\",\"status\":\"refunded\"}}（含未定义参数）或 arguments 缺 order_id：校验 missing_required 非空则拒绝该条，不进入训练；若模型输出格式正确但 order_id 取错（如 O71），计入 format_ok_value_wrong 而非 required_exact。",
+              "next": "S3.1 输出的 train_sample 进入 SFT 训练；eval 中的 required_exact_rate 与 format_ok_value_wrong 交给评测模块，与 S3.2 引用格式合规率、S3.3 对照模型差异并列汇报。"
+            },
+            "ground": {
+              "kind": "hypothesis",
+              "premise": "在工具定义不变时，模型仍可能混淆订单号和其他编号。",
+              "tradeoff": "优先比较参数约束及少量示例，再决定微调是否有增益。",
+              "runtime": ""
+            }
+          },
+          {
+            "name": "引用格式微调",
+            "method": "sft",
+            "phase": "later",
+            "input": "先抽检示范是否有当时生效的政策文本和人工核验的条款编号。",
+            "action": "微调学引用与版本标注格式",
+            "basis": "可通过示范学习格式，但模型仍须读取检索结果才能判断依据是否有效。",
+            "expected": "引用格式规范",
+            "check": "引用格式合规率",
+            "refs": [
+              "W4416296080"
+            ],
+            "key": "S3.2",
+            "example": {
+              "input": "{\"demo_id\":\"D17\",\"lang\":\"zh\",\"biz_date\":\"2026-05-12\",\"policy_versions\":[{\"code\":\"R7\",\"version\":\"v1\",\"effective_from\":\"2026-05-01\",\"effective_to\":\"2026-05-10\",\"rule\":\"签收后7天内可申请\"},{\"code\":\"R7\",\"version\":\"v2\",\"effective_from\":\"2026-05-10\",\"effective_to\":null,\"rule\":\"签收后14天内可申请\"},{\"code\":\"P2\",\"version\":\"v1\",\"effective_from\":\"2026-05-01\",\"effective_to\":null,\"rule\":\"需提供凭证\"}],\"human_verified_clause\":\"R7@v2\",\"target_answer\":\"依据 R7@v2（2026-05-10 起生效，签收后 14 天内可申请），您的订单 O17 可申请退款；如需第二条款，凭证要求见 P2@v1。\"}",
+              "fields": "来源：质检示范抽检记录（虚构）。biz_date 为业务时间（日粒度，左闭右开区间）；policy_versions 为当时生效政策文本及版本区间；human_verified_clause 为人工核验的条款编号；target_answer 为带版本标注的引用格式目标。",
+              "operations": [
+                {
+                  "action": "抽检：按 biz_date=2026-05-12 过滤 policy_versions，取 effective_from<=biz_date<effective_to（effective_to 为空视为长期有效）",
+                  "result": "{\"active\":[{\"code\":\"R7\",\"version\":\"v2\"},{\"code\":\"P2\",\"version\":\"v1\"}]}"
+                },
+                {
+                  "action": "核对人工核验条款 human_verified_clause 是否在 active 中且版本号一致",
+                  "result": "{\"human_verified_clause\":\"R7@v2\",\"in_active\":true,\"version_match\":true}"
+                },
+                {
+                  "action": "构造引用格式训练样本：target 必须含 条款@版本 标注，loss_mask 仅覆盖 target 段",
+                  "result": "{\"target\":\"依据 R7@v2（2026-05-10 起生效，签收后 14 天内可申请）…凭证要求见 P2@v1。\",\"loss_mask\":\"target=1,其余=0\"}"
+                },
+                {
+                  "action": "评测端检查引用格式合规率：是否含 条款@版本 且版本与 active 一致",
+                  "result": "{\"n\":1,\"format_compliant\":1,\"format_compliance_rate\":\"1/1\"}"
+                }
+              ],
+              "output": "{\"demo_id\":\"D17\",\"active_clauses\":[\"R7@v2\",\"P2@v1\"],\"human_verified_clause\":\"R7@v2\",\"format_compliance_rate\":\"1/1\",\"target_answer\":\"依据 R7@v2（2026-05-10 起生效，签收后 14 天内可申请），您的订单 O17 可申请退款；如需第二条款，凭证要求见 P2@v1。\"}",
+              "failure": "坏样本：biz_date=2026-05-09 时若引用 R7@v2（effective_from=2026-05-10，尚未生效）或引用 R7@v1 但 biz_date=2026-05-12（已过期，effective_to=2026-05-10 不含），均判 format_compliant=0 并拒绝进入训练；若 target_answer 只写“R7”无版本号，同样判不合规。",
+              "next": "S3.2 输出的 format_compliance_rate 与 active_clauses 交给评测模块；target_answer 作为 SFT 引用格式训练目标，与 S3.1 的工具调用样本合并训练。"
+            },
+            "ground": {
+              "kind": "engineering",
+              "premise": "引用格式稳定，政策内容会动态变化。",
+              "tradeoff": "只学习如何引用，避免把动态政策记入参数。",
+              "runtime": ""
+            }
+          },
+          {
+            "name": "噪声对照训练",
+            "method": "sft",
+            "phase": "now",
+            "input": "噪声对照集",
+            "action": "同配置训练含噪对照模型",
+            "basis": "数据清洗是指令微调的一个环节。此处加噪比例和对照设计是项目假设。",
+            "expected": "对照模型",
+            "check": "与干净模型差异",
+            "refs": [
+              "W4416296080"
+            ],
+            "key": "S3.3",
+            "example": {
+              "input": "{\"demo_id\":\"D17\",\"lang\":\"zh\",\"user_request\":\"我订单 O17 已签收，想申请退款，帮我查一下订单状态\",\"tools\":[{\"name\":\"get_order\",\"required\":[\"order_id\"],\"readonly\":true}],\"target_call\":{\"name\":\"get_order\",\"arguments\":{\"order_id\":\"O17\"}},\"noise\":{\"type\":\"argument_typo\",\"field\":\"order_id\",\"value\":\"O71\"},\"biz_date\":\"2026-05-12\"}",
+              "fields": "来源：噪声对照集（虚构）。与 S3.1 同一条 D17 的干净样本，额外注入噪声：target_call.arguments.order_id 由 O17 改为 O71（取值错误但格式正确）。训练配置与干净模型相同。",
+              "operations": [
+                {
+                  "action": "复制干净样本 D17，按 noise 规则把 target_call.arguments.order_id 替换为 O71，其余字段不变",
+                  "result": "{\"demo_id\":\"D17\",\"target_call\":{\"name\":\"get_order\",\"arguments\":{\"order_id\":\"O71\"}},\"noise_applied\":true}"
+                },
+                {
+                  "action": "用与干净模型相同的配置（同数据量、同超参、同 loss_mask 规则）训练对照模型",
+                  "result": "{\"model\":\"sft_noisy\",\"config\":\"same_as_clean\",\"n\":1}"
+                },
+                {
+                  "action": "在评测端用同一批请求比较干净模型与对照模型的必填项完全正确率",
+                  "result": "{\"clean_required_exact_rate\":\"1/1\",\"noisy_required_exact_rate\":\"0/1\",\"diff\":\"-1/1\"}"
+                }
+              ],
+              "output": "{\"demo_id\":\"D17\",\"noise\":{\"type\":\"argument_typo\",\"field\":\"order_id\",\"value\":\"O71\"},\"clean_required_exact_rate\":\"1/1\",\"noisy_required_exact_rate\":\"0/1\",\"diff\":\"-1/1\"}",
+              "failure": "坏样本：若噪声注入后 target_call 缺 order_id 或 name 不在 tools 中，则该条不进入对照训练并记录 noise_invalid；若对照模型输出格式正确但 order_id 取错，计入 format_ok_value_wrong 而非 required_exact。",
+              "next": "S3.3 输出的 diff 交给评测模块，与 S3.1 干净模型提升、S3.2 引用格式合规率并列，用于区分 SFT 与噪声对照的贡献。"
+            },
+            "ground": {
+              "kind": "hypothesis",
+              "premise": "错误示范可能比漏标更容易污染模型。",
+              "tradeoff": "噪声仅用于对照实验，正式训练数据仍需质检。",
+              "runtime": ""
+            }
+          }
+        ],
+        "name": "SFT 学习工具调用",
+        "action": "冻结验证集和测试集，用训练分区学习参数映射与引用格式。",
+        "basis": "指令微调提供示范学习思路，LoRA 是可选的低成本训练方法。两者都不能保证政策实时有效。",
+        "expected": "SFT模型",
+        "check": "参数正确率与引用准确率提升",
+        "refs": [
+          "W4416296080",
+          "E08"
+        ],
+        "ground": {
+          "kind": "hypothesis",
+          "premise": "经过复核的示范可能改善工具参数生成。",
+          "tradeoff": "若基础模型已经达标，保留结构化校验即可。",
+          "runtime": ""
+        }
+      },
+      {
+        "key": "S4",
+        "parts": [
+          {
+            "name": "混合检索",
+            "method": "serving",
+            "phase": "now",
+            "input": "政策库",
+            "action": "并行按条款关键词和文本向量召回，按排名融合。对每种语言保留去重后的候选及版本标识。",
+            "basis": "混合检索研究提供对照方向，跨语言召回能力需与单路检索分别比较。",
+            "expected": "召回条款",
+            "check": "召回率",
+            "refs": [
+              "W7214587337"
+            ],
+            "key": "S4.1",
+            "example": {
+              "input": "{\"query\":{\"qid\":\"Q17\",\"lang\":\"zh\",\"text\":\"签收后多久内可以申请退款\",\"biz_time\":\"2026-05-12\"},\"policy_chunks\":[{\"chunk_id\":\"R7@v1#c1\",\"clause_id\":\"R7\",\"version\":\"v1\",\"lang\":\"zh\",\"text\":\"签收后7天内可申请退款\",\"kw_score\":0.91,\"vec_score\":0.88},{\"chunk_id\":\"R7@v2#c1\",\"clause_id\":\"R7\",\"version\":\"v2\",\"lang\":\"zh\",\"text\":\"签收后14天内可申请退款\",\"kw_score\":0.93,\"vec_score\":0.95},{\"chunk_id\":\"P2@v1#c1\",\"clause_id\":\"P2\",\"version\":\"v1\",\"lang\":\"zh\",\"text\":\"退款需提供签收凭证\",\"kw_score\":0.42,\"vec_score\":0.61},{\"chunk_id\":\"R7@v2#c1\",\"clause_id\":\"R7\",\"version\":\"v2\",\"lang\":\"zh\",\"text\":\"签收后14天内可申请退款\",\"kw_score\":0.93,\"vec_score\":0.95}]}",
+              "fields": "来源：政策库分块表 policy_chunks（chunk_id 主键，clause_id 条款号，version 版本号，lang 语言，text 条款原文，kw_score 关键词召回分 0-1，vec_score 向量召回分 0-1）。query 来自售后请求 Q17，biz_time 为业务时间（日粒度，YYYY-MM-DD）。两条 R7@v2#c1 为同一分块被两路召回产生的重复行。",
+              "operations": [
+                {
+                  "action": "按 lang=zh 过滤 policy_chunks，并剔除 chunk_id 完全重复的行（保留首次出现）",
+                  "result": "{\"kept\":[\"R7@v1#c1\",\"R7@v2#c1\",\"P2@v1#c1\"],\"dropped_dup\":[\"R7@v2#c1\"]}"
+                },
+                {
+                  "action": "关键词路按 kw_score 降序排名，向量路按 vec_score 降序排名，各自取前 3",
+                  "result": "{\"kw_rank\":[\"R7@v2#c1\",\"R7@v1#c1\",\"P2@v1#c1\"],\"vec_rank\":[\"R7@v2#c1\",\"R7@v1#c1\",\"P2@v1#c1\"]}"
+                },
+                {
+                  "action": "RRF 融合：score = 1/(60+kw_rank) + 1/(60+vec_rank)，按 score 降序取前 3",
+                  "result": "{\"R7@v2#c1\":0.03279,\"R7@v1#c1\":0.03226,\"P2@v1#c1\":0.03175}"
+                },
+                {
+                  "action": "按 clause_id 保留去重后的候选，并附上 version 标识，输出候选列表",
+                  "result": "{\"candidates\":[{\"chunk_id\":\"R7@v2#c1\",\"clause_id\":\"R7\",\"version\":\"v2\",\"rrf\":0.03279},{\"chunk_id\":\"R7@v1#c1\",\"clause_id\":\"R7\",\"version\":\"v1\",\"rrf\":0.03226},{\"chunk_id\":\"P2@v1#c1\",\"clause_id\":\"P2\",\"version\":\"v1\",\"rrf\":0.03175}]}"
+                }
+              ],
+              "output": "{\"qid\":\"Q17\",\"lang\":\"zh\",\"candidates\":[{\"chunk_id\":\"R7@v2#c1\",\"clause_id\":\"R7\",\"version\":\"v2\",\"text\":\"签收后14天内可申请退款\",\"rrf\":0.03279},{\"chunk_id\":\"R7@v1#c1\",\"clause_id\":\"R7\",\"version\":\"v1\",\"text\":\"签收后7天内可申请退款\",\"rrf\":0.03226},{\"chunk_id\":\"P2@v1#c1\",\"clause_id\":\"P2\",\"version\":\"v1\",\"text\":\"退款需提供签收凭证\",\"rrf\":0.03175}]}",
+              "failure": "坏数据：query.lang=\"zh\" 但 policy_chunks 中某行 lang 为空字符串、text 为 null（chunk_id=\"R7@v2#c2\"）。处理：lang 为空的行不参与该语言召回；text 为 null 的行直接丢弃并记入 dropped_invalid，不进入排名。若某语言过滤后候选为 0 条，输出 candidates=[] 并标记 recall_empty=true，交由 S4.3 走拒答分支。",
+              "next": "candidates 列表（含 chunk_id、clause_id、version、text）交给 S4.2 时效校验，按 clause_id+version 与政策生效/失效时间比对。召回率评测口径：金标条款集合为 {R7}，本样例召回 R7 的 v1 与 v2 两个版本，按 clause_id 计命中 1/1=1.0（分母为金标条款数 1）。"
+            },
+            "ground": {
+              "kind": "hypothesis",
+              "premise": "条款编号适合精确匹配，口语提问可能需要语义召回。",
+              "tradeoff": "多路召回会增加合并开销，先和单路方案比较。",
+              "runtime": ""
+            }
+          },
+          {
+            "name": "时效校验",
+            "method": "serving",
+            "phase": "now",
+            "input": "召回条款",
+            "action": "用发起售后的业务时间与政策生效、失效时间比较。保留当时有效的版本，无法确认时间时先追问。",
+            "basis": "时间相关的证据评估可用于设计过期引用测试。具体适用时间由业务政策决定。",
+            "expected": "有效条款",
+            "check": "过期引用率",
+            "refs": [
+              "W7224458214"
+            ],
+            "key": "S4.2",
+            "example": {
+              "input": "{\"qid\":\"Q17\",\"biz_time\":\"2026-05-12\",\"candidates\":[{\"chunk_id\":\"R7@v2#c1\",\"clause_id\":\"R7\",\"version\":\"v2\",\"text\":\"签收后14天内可申请退款\"},{\"chunk_id\":\"R7@v1#c1\",\"clause_id\":\"R7\",\"version\":\"v1\",\"text\":\"签收后7天内可申请退款\"},{\"chunk_id\":\"P2@v1#c1\",\"clause_id\":\"P2\",\"version\":\"v1\",\"text\":\"退款需提供签收凭证\"}],\"policy_versions\":[{\"clause_id\":\"R7\",\"version\":\"v1\",\"effective_from\":\"2026-05-01\",\"effective_to\":\"2026-05-10\"},{\"clause_id\":\"R7\",\"version\":\"v2\",\"effective_from\":\"2026-05-10\",\"effective_to\":null},{\"clause_id\":\"P2\",\"version\":\"v1\",\"effective_from\":\"2026-01-01\",\"effective_to\":null}]}",
+              "fields": "来源：S4.1 输出的 candidates 与政策版本表 policy_versions（clause_id+version 为主键，effective_from 生效日含当日，effective_to 失效日不含当日，null 表示长期有效）。biz_time 为售后发起业务时间，日粒度 YYYY-MM-DD，来自请求 Q17。判定规则：effective_from <= biz_time < effective_to（effective_to 为 null 视为 +∞）。",
+              "operations": [
+                {
+                  "action": "对每个候选按 clause_id+version 连接 policy_versions，取 effective_from 与 effective_to",
+                  "result": "{\"R7@v2#c1\":{\"effective_from\":\"2026-05-10\",\"effective_to\":null},\"R7@v1#c1\":{\"effective_from\":\"2026-05-01\",\"effective_to\":\"2026-05-10\"},\"P2@v1#c1\":{\"effective_from\":\"2026-01-01\",\"effective_to\":null}}"
+                },
+                {
+                  "action": "逐条比较 biz_time=2026-05-12 是否满足 effective_from <= biz_time < effective_to",
+                  "result": "{\"R7@v2#c1\":true,\"R7@v1#c1\":false,\"P2@v1#c1\":true}"
+                },
+                {
+                  "action": "剔除失效候选 R7@v1#c1（2026-05-12 不在 [2026-05-01, 2026-05-10) 内），保留有效候选",
+                  "result": "{\"valid\":[\"R7@v2#c1\",\"P2@v1#c1\"],\"expired\":[\"R7@v1#c1\"]}"
+                },
+                {
+                  "action": "按 clause_id 取唯一有效版本，输出引用清单",
+                  "result": "{\"citations\":[{\"clause_id\":\"R7\",\"version\":\"v2\",\"text\":\"签收后14天内可申请退款\"},{\"clause_id\":\"P2\",\"version\":\"v1\",\"text\":\"退款需提供签收凭证\"}]}"
+                }
+              ],
+              "output": "{\"qid\":\"Q17\",\"biz_time\":\"2026-05-12\",\"citations\":[{\"clause_id\":\"R7\",\"version\":\"v2\",\"text\":\"签收后14天内可申请退款\"},{\"clause_id\":\"P2\",\"version\":\"v1\",\"text\":\"退款需提供签收凭证\"}],\"expired_dropped\":[\"R7@v1#c1\"]}",
+              "failure": "坏数据：请求中 biz_time 缺失或为 null（如 {\"qid\":\"Q18\",\"biz_time\":null}）。处理：不猜测日期，不默认取系统当前时间，输出 need_clarify=true 并生成追问“请确认售后申请的业务日期”，暂停引用。另一坏数据：候选 R7@v1#c1 在 biz_time=2026-05-12 时被误引用，属过期引用，计入过期引用率分子。",
+              "next": "citations 交给回答生成模块，回答中必须带 clause_id@version 标注；expired_dropped 用于过期引用率评测（本样例引用 2 条、过期 0 条，过期引用率 0/2=0.0，分母为引用条款数 2）。若 citations 为空则转 S4.3。"
+            },
+            "ground": {
+              "kind": "engineering",
+              "premise": "相似的条款可能在不同时间生效。",
+              "tradeoff": "拿不到业务日期时先追问，避免错误使用最新版本。",
+              "runtime": ""
+            }
+          },
+          {
+            "name": "拒答回退",
+            "method": "serving",
+            "phase": "now",
+            "input": "无有效证据",
+            "action": "无证据时拒答或转人工",
+            "basis": "拒答评估提供对照方法。转人工条件需结合业务成本设定。",
+            "expected": "拒答策略",
+            "check": "拒答准确率",
+            "refs": [
+              "W7204967510"
+            ],
+            "key": "S4.3",
+            "example": {
+              "input": "{\"qid\":\"Q19\",\"lang\":\"zh\",\"biz_time\":\"2026-05-12\",\"candidates\":[],\"citations\":[],\"recall_empty\":true}",
+              "fields": "来源：S4.1 的 candidates 与 S4.2 的 citations。当 candidates 为空或时效校验后 citations 为空时进入本步。输出字段 decision 取值 refuse（拒答）或 handoff（转人工），reason 说明原因，reply 为对用户的回复文本。",
+              "operations": [
+                {
+                  "action": "检查 citations 是否为空：Q19 的 citations=[]，判定为无有效证据",
+                  "result": "{\"has_evidence\":false}"
+                },
+                {
+                  "action": "按规则分支：无有效证据且问题涉及退款金额/时效等需政策依据的诉求，decision=handoff；若为纯闲聊或超出业务范围，decision=refuse",
+                  "result": "{\"decision\":\"handoff\",\"reason\":\"no_valid_policy_evidence\"}"
+                },
+                {
+                  "action": "生成回复文本，不编造条款号与版本，不给出具体天数",
+                  "result": "{\"reply\":\"暂未找到适用于 2026-05-12 的有效政策条款，已为您转接人工客服处理。\"}"
+                },
+                {
+                  "action": "记录拒答/转人工事件用于评测",
+                  "result": "{\"qid\":\"Q19\",\"decision\":\"handoff\",\"cited_clause\":null}"
+                }
+              ],
+              "output": "{\"qid\":\"Q19\",\"decision\":\"handoff\",\"reason\":\"no_valid_policy_evidence\",\"reply\":\"暂未找到适用于 2026-05-12 的有效政策条款，已为您转接人工客服处理。\",\"cited_clause\":null}",
+              "failure": "坏数据：citations 为空但模型仍输出“签收后14天内可申请退款（R7@v2）”，属编造引用，计入拒答准确率分母中的错误样本。处理：拦截该回复，强制改为 handoff 并记录 hallucinated_citation=true。",
+              "next": "decision 与 reply 交给对话输出层；评测端用 decision 与金标策略（金标 decision=handoff）比对，本样例命中 1/1=1.0。若某批评测中无“无有效证据”样本，拒答准确率分母为 0，指标记为 N/A 而非 0。"
+            },
+            "ground": {
+              "kind": "engineering",
+              "premise": "检索可能返回空结果或冲突条款。",
+              "tradeoff": "直接生成结论有误导风险，应显式说明缺口，必要时移交。",
+              "runtime": ""
+            }
+          }
+        ],
+        "name": "政策检索与版本校验",
+        "action": "混合检索并校验政策时效",
+        "basis": "结合混合检索和时效评估思路，两者分别解决召回不足和引用过期。",
+        "expected": "接入服务",
+        "check": "引用时效准确率",
+        "refs": [
+          "W7214587337",
+          "W7224458214"
+        ],
+        "ground": {
+          "kind": "requirement",
+          "premise": "上线后仍需要读取当前适用的条款。",
+          "tradeoff": "实时检索增加延迟，但可以独立更新政策版本。",
+          "runtime": ""
+        }
+      },
+      {
+        "key": "S5",
+        "parts": [
+          {
+            "name": "参数正确率评测",
+            "method": "eval",
+            "phase": "now",
+            "input": "封存测试集",
+            "action": "按工具名、必填参数、参数值三层对照金标。单列可调用但订单号、时间或语言错误的样本。",
+            "basis": "单独核对参数名称、值和调用时机，可以定位是模型生成错还是接口返回错。",
+            "expected": "参数指标",
+            "check": "正确调用数除以应调用总数，按语言报告。额外统计不应调用时的误调用率。",
+            "refs": [],
+            "key": "S5.1",
+            "example": {
+              "fields": "封存集有两条应当查单的请求。gold 只供评测使用。每项调用同时核对工具名和必填字段，不把格式正确当成取值正确。",
+              "input": "Q17　gold=get_order(O17)，pred=get_order(O17)\nQ18　gold=get_order(O18)，pred=get_order(O81)",
+              "operations": [
+                {
+                  "action": "解析工具和 order_id 字段。",
+                  "result": "Q17 → get_order，O17\nQ18 → get_order，O81"
+                },
+                {
+                  "action": "对照金标，分别比较函数名、字段是否完整、取值是否相同。",
+                  "result": "Q17 → 1, 1, 1\nQ18 → 1, 1, 0"
+                },
+                {
+                  "action": "三项都通过记为命中。分母取所有应查单请求。",
+                  "result": "工具正确率 2/2，格式合规率 2/2，完全命中率 1/2"
+                }
+              ],
+              "output": "n_required=2\nexact_match=0.5\nwrong_value=[Q18]",
+              "failure": "模型未调用工具也算一次漏调。没有任何应查单请求时，此指标记为不可计算。",
+              "next": "将错参记录交给错误分析，另外采集相似训练示范。不得把封存题加入训练集。"
+            },
+            "ground": {
+              "kind": "engineering",
+              "premise": "参数决定具体查询哪一笔订单。",
+              "tradeoff": "只评回答是否流畅，会漏掉查错对象的情况。",
+              "runtime": ""
+            }
+          },
+          {
+            "name": "引用时效评测",
+            "method": "eval",
+            "phase": "now",
+            "input": "封存测试集",
+            "action": "逐条核对引用是否支撑结论，再核对条款在目标时间是否有效。把遗漏的必需条款单独计数。",
+            "basis": "ALCE 区分引用覆盖与支持度。政策时效属于新增业务评测维度。",
+            "expected": "引用指标",
+            "check": "分别报告有效引用占比、必需证据覆盖率和过期引用率，按新旧版本分组。",
+            "refs": [
+              "E05"
+            ],
+            "key": "S5.2",
+            "example": {
+              "fields": "用请求日期选择正确版本，评测引用对主张的支持度与时间有效性。P2 是凭证要求，R7 是申请期限。",
+              "input": "Q17　日期=2026-05-12\n应引用=[R7@v2,P2@v1]\n实际引用=[R7@v1,P2@v1]",
+              "operations": [
+                {
+                  "action": "按业务时间核对每条引用的有效期。",
+                  "result": "R7@v1 → 05-10 已失效\nP2@v1 → 有效"
+                },
+                {
+                  "action": "核对有效引用是否支撑主张。凭证要求匹配，退款期限缺乏有效依据。",
+                  "result": "命中=[P2@v1]，漏引=[R7@v2]，过期=[R7@v1]"
+                },
+                {
+                  "action": "分别以实际引用、必需引用、实际引用为分母计算三项指标。",
+                  "result": "有效且正确 1/2，必需条款覆盖 1/2，过期 1/2"
+                }
+              ],
+              "output": "valid_precision=0.50\nrequired_recall=0.50\nstale_rate=0.50",
+              "failure": "若实际引用为空，准确率与过期占比不可计算。有必需引用时覆盖率为 0。",
+              "next": "按版本变更时间和语言汇总，再比较四组消融的错误类型。"
+            },
+            "ground": {
+              "kind": "engineering",
+              "premise": "条款成立与条款仍有效需要分别判断。",
+              "tradeoff": "只看语义相关度会遗漏时效风险。",
+              "runtime": ""
+            }
+          },
+          {
+            "name": "拆分两条路线的收益",
+            "method": "eval",
+            "phase": "now",
+            "input": "各模块",
+            "action": "在离线沙箱交叉比较基础模型与微调模型、固定脚本与 Agent 编排，形成四组。所有组共享相同只读接口、权限校验和测试集。",
+            "basis": "τ-bench 启发用可核对的业务终态和重复回放评估可靠性。四组对照是本方案的实验设计。",
+            "expected": "消融对比",
+            "check": "比较每组调用准确率、引用有效率、延迟和成本。若组合收益不抵额外成本或出现越权，保留更简单的安全方案。",
+            "refs": [
+              "E01"
+            ],
+            "key": "S5.3",
+            "example": {
+              "fields": "同一批 100 个模拟问题，四组都用相同工具、鉴权和政策快照。计数表示同时满足调用与引用要求的题数。",
+              "input": "A 固定脚本 + 基础模型：70\nB 固定脚本 + SFT：76\nC Agent + 基础模型：80\nD Agent + SFT：85",
+              "operations": [
+                {
+                  "action": "按相同问题 ID 对齐四组结果，剔除重复运行，核对每组样本量。",
+                  "result": "共同问题 100 个，成功率分别为 70%、76%、80%、85%"
+                },
+                {
+                  "action": "固定编排方式，测量微调的增量。再固定模型，测量 Agent 的增量。",
+                  "result": "SFT：B−A=6 个百分点，D−C=5 个百分点\nAgent：C−A=10 个百分点，D−B=9 个百分点"
+                },
+                {
+                  "action": "计算组合相对基础组的变化，以及两个方法的交互项。",
+                  "result": "D−A=15 个百分点\n(D−C)−(B−A)=5−6=−1 个百分点"
+                }
+              ],
+              "output": "combined_delta_pp=15\nsft_given_agent_pp=5\nagent_given_sft_pp=9\ninteraction_pp=-1",
+              "failure": "若 D 组只返回 90 条，不能直接拿 85/90 比较。先定位丢失的 10 个请求，超时按预先约定的失败规则处理。",
+              "next": "真实实验还要保留逐题配对结果、重复运行、延迟与成本。模拟数字只能演示计算，不能证明任何方法更优。"
+            },
+            "ground": {
+              "kind": "engineering",
+              "premise": "Agent 和 SFT 有可能相互补偿或相互干扰。",
+              "tradeoff": "保留四组相同输入的对照，估计各自收益与组合效果。",
+              "runtime": ""
+            }
+          }
+        ],
+        "name": "评测与消融",
+        "action": "分测参数、引用时效与拒答并做消融",
+        "basis": "答案正确性与引文质量分开评估，多轮试验衡量可靠性",
+        "expected": "评测报告",
+        "check": "各消融组指标对比",
+        "refs": [
+          "E05",
+          "E01"
+        ],
+        "ground": {
+          "kind": "engineering",
+          "premise": "训练和工具开发可能同时影响最终指标。",
+          "tradeoff": "只对比上线前后无法识别每项投入的贡献。",
+          "runtime": ""
+        }
+      }
+    ],
+    "methods": [
+      "harness",
+      "sft"
+    ],
+    "architecture": {
+      "choice": "pi",
+      "reason": "现有工作台用 Node.js 接入 Pi 与 DeepSeek。业务需要在服务端编排只读查询和政策检索，复用这条调用链可省去另起 CLI 进程及协议桥接。实际接入成本仍需试验。",
+      "alternative": "dsh",
+      "switchWhen": "改选信号：(1) Pi 的最小切片试验中，工具调用/错误返回/权限拒绝三项验收不通过且无法在合理适配内修复；(2) 需要多宿主插件化装配且团队愿意承担 dsh 开发者预览的锁版本与升级回归成本；(3) 需要 Codex app-server 级别的持久会话/流事件/审批桥接且工作区隔离可验证时改选 codex；(4) 若最终确认只需固定规则查单+版本化政策检索、无需自然语言规划，则改选 none（确定性程序），不接 Agent。dsh 作为备选的前提是接受预览版风险并锁定版本。",
+      "reuse": "沿用 Pi 的工具调用循环、上下文和流式事件，复用工作台已验证的 DeepSeek 接入。",
+      "custom": "新增只读订单适配器、版本检索、会话级权限检查、引用校验、失败转人工与评测回放。",
+      "cost": "相对成本：Pi 路线新增适配器最少（仅业务工具与政策检索适配），运维依赖为现有 Node.js 服务 + DeepSeek 端点，无新增进程/宿主；迁移成本低（已有集成）。dsh 需新增插件宿主进程、锁版本与升级回归；codex 需新增 app-server 进程与审批桥接、核对工作区隔离；kimi 需终端进程与 ACP 适配；claude 需确认运行环境与授权。无工时实测，不报精确数字。主要成本项是政策版本化检索与评测打点的自建工作量，与底座选择无关。",
+      "proof": "用同一批多语言请求回放正常查单、缺字段、超时、两次重试耗尽和越权拒绝，比较新增适配代码、工具参数错误率和端到端延迟。",
+      "training": "失败先分类：数据问题（政策版本缺失/示范标注错）→ 修数据；工具/权限问题（超时、越权、schema 不符）→ 修对应模块；只有冻结基线后仍反复出现的稳定行为错误且有审核示范，才做 SFT。SFT 在可训练且能接入的模型上做（DeepSeek 端点需实测是否支持微调与自托管兼容性，未验证项列入验证清单）。RL 仅在具备可核验奖励、反投机测试与隔离评测时考虑。训练为独立离线工作：用 2 万条示范切分训练/验证/隔离测试集，必须经过对照实验、影子验证、回滚门槛后才上线；不得将线上用户请求直接接入训练。衡量贡献：固定工具与政策检索版本，做 A/B——(a) 基线 Agent 无 SFT，(b) Agent + SFT，(c) 仅 SFT 无工具（对照），分别看政策版本引用正确率、查单成功率、澄清率、转人工率，以隔离测试集为准。",
+      "options": {
+        "pi": {
+          "name": "Pi Agent Core",
+          "native": "可内嵌的 Agent 循环、工具调用与状态管理。Studio 已有 Pi + DeepSeek 集成。",
+          "cost": "需要为业务实现持久化、工具授权和隔离。",
+          "url": "https://github.com/earendil-works/pi"
+        },
+        "codex": {
+          "name": "OpenAI Codex",
+          "native": "工程任务可用 exec 或 SDK；app-server 支持持久会话、流事件和审批。",
+          "cost": "需核对工作区隔离、模型提供商和审批桥接。",
+          "url": "https://developers.openai.com/blog/codex-as-a-platform"
+        },
+        "dsh": {
+          "name": "DeepSeek Harness · dsh",
+          "native": "用插件装配能力，可配置宿主组件。",
+          "cost": "开发者预览，需锁版本、验证插件兼容和升级回归。",
+          "url": "https://github.com/deepseek-ai/deepseek-harness"
+        },
+        "kimi": {
+          "name": "Kimi Code CLI",
+          "native": "可复用 ACP 编辑器会话、MCP 与 Skills 插件。",
+          "cost": "需验证终端进程、认证托管和协议适配。采用 kimi-code 新仓库。",
+          "url": "https://github.com/MoonshotAI/kimi-code"
+        },
+        "claude": {
+          "name": "Claude Agent SDK",
+          "native": "官方 Python / TypeScript SDK 可使用 Claude Code 运行时、工具、权限与 hooks。",
+          "cost": "需确认运行环境、授权、可用模型及部署要求。",
+          "url": "https://code.claude.com/docs/en/agent-sdk/overview"
+        },
+        "none": {
+          "name": "确定性程序",
+          "native": "普通服务、批处理或状态机可直接实现固定规则。",
+          "cost": "外部系统集成和观测需要自行实现。"
+        }
+      },
+      "comparison": "接入一条只读查单路径时，Pi 可以沿用工作台的工具调用和状态管理，新增订单适配器与鉴权。dsh 的插件边界更适合在多条产品线间复用，但要额外验证插件生命周期和升级回归。若目标服务已有 dsh 插件，需用同一批请求重新比较。"
+    },
+    "workflow": {
+      "lanes": [
+        {
+          "controls": [
+            {
+              "id": "d_perm",
+              "name": "查单权限判定",
+              "rule": "字段：权限校验结果 perm_status（allow / deny / invalid_session / empty_order_id）。allow 才进入查单；deny、invalid_session、empty_order_id 一律不查单。假设：登录会话身份为唯一可信来源，模型提交的订单号不可信。",
+              "type": "decision"
+            },
+            {
+              "id": "d_order",
+              "name": "查单结果可信判定",
+              "rule": "字段：order_status（found / not_found / timeout / conflict）。found 才可输出已确认订单状态；not_found 输出未查到订单；timeout 且未重试可退避后重查一次；conflict 不输出已确认状态。假设：重试上限 1 次，仅对只读查单重试。",
+              "type": "decision"
+            },
+            {
+              "id": "d_policy",
+              "name": "政策证据可用判定",
+              "rule": "字段：evidence_state（valid / no_evidence / time_unknown）。valid 才可引用；time_unknown 先追问业务时间；no_evidence 走拒答回退。假设：业务时间缺失时不得默认取当前时间。",
+              "type": "decision"
+            },
+            {
+              "id": "end_answer",
+              "name": "答复或转人工",
+              "rule": "输出：带版本标注的政策引用与订单状态答复；或拒答/追问业务时间；或转人工复核工单（含权限校验结果与失败原因）。",
+              "type": "end"
+            },
+            {
+              "id": "end_deny",
+              "name": "拒绝并记录",
+              "rule": "输出：拒绝答复与越权/失效登录审计记录，不返回任何订单数据。",
+              "type": "end"
+            },
+            {
+              "id": "wait",
+              "type": "end",
+              "name": "追问关键信息",
+              "rule": "不做判断，补齐后重新发起。"
+            },
+            {
+              "id": "handoff",
+              "type": "end",
+              "name": "转人工核对",
+              "rule": "保留失败回执和时间戳。"
+            }
+          ],
+          "edges": [
+            {
+              "from": "S2.1",
+              "retries": 0,
+              "to": "d_perm",
+              "when": ""
+            },
+            {
+              "from": "d_perm",
+              "retries": 0,
+              "to": "S2.2",
+              "when": "允许"
+            },
+            {
+              "from": "d_perm",
+              "retries": 0,
+              "to": "end_deny",
+              "when": "拒绝或无效"
+            },
+            {
+              "from": "S2.2",
+              "retries": 0,
+              "to": "d_order",
+              "when": ""
+            },
+            {
+              "from": "d_order",
+              "retries": 0,
+              "to": "S4.1",
+              "when": "已查到"
+            },
+            {
+              "from": "d_order",
+              "retries": 1,
+              "to": "S2.2",
+              "when": "退避后重查"
+            },
+            {
+              "from": "d_order",
+              "retries": 0,
+              "to": "S2.3",
+              "when": "冲突或耗尽"
+            },
+            {
+              "from": "d_order",
+              "retries": 0,
+              "to": "wait",
+              "when": "查无订单"
+            },
+            {
+              "from": "S4.1",
+              "retries": 0,
+              "to": "S4.2",
+              "when": ""
+            },
+            {
+              "from": "S4.2",
+              "retries": 0,
+              "to": "d_policy",
+              "when": ""
+            },
+            {
+              "from": "d_policy",
+              "retries": 0,
+              "to": "end_answer",
+              "when": "有效"
+            },
+            {
+              "from": "d_policy",
+              "retries": 0,
+              "to": "S4.3",
+              "when": "缺有效证据"
+            },
+            {
+              "from": "d_policy",
+              "retries": 0,
+              "to": "wait",
+              "when": "时间未知"
+            },
+            {
+              "from": "S4.3",
+              "retries": 0,
+              "to": "handoff",
+              "when": ""
+            },
+            {
+              "from": "S2.3",
+              "retries": 0,
+              "to": "handoff",
+              "when": ""
+            }
+          ],
+          "name": "在线售后查单与政策引用",
+          "start": "S2.1",
+          "trigger": "用户发起售后请求，需要实时查单并引用当时生效的政策版本"
+        },
+        {
+          "controls": [
+            {
+              "id": "end_data",
+              "name": "数据产物封存",
+              "rule": "输出：固定样本清单的训练/验证/测试分区、跨分区用户重叠率与近重复率报告、训练期未发布政策测试组、噪声对照子集（噪声比例可控）。测试集在模型与流程配置冻结后只评一次。",
+              "type": "end"
+            }
+          ],
+          "edges": [
+            {
+              "from": "S1.1",
+              "retries": 0,
+              "to": "S1.2",
+              "when": ""
+            },
+            {
+              "from": "S1.2",
+              "retries": 0,
+              "to": "S1.3",
+              "when": ""
+            },
+            {
+              "from": "S1.3",
+              "retries": 0,
+              "to": "end_data",
+              "when": ""
+            }
+          ],
+          "name": "离线数据准备与切分",
+          "start": "S1.1",
+          "trigger": "已有 2 万条经质检的多语言工具调用示范，需要产出可复用的训练/验证/测试分区与噪声对照集"
+        },
+        {
+          "controls": [
+            {
+              "id": "d_cite",
+              "name": "引用示范可用判定",
+              "rule": "字段：cite_demo_ready（ready / not_ready）。ready 表示示范已抽检具备当时生效的政策文本与人工核验的条款编号，才可启动引用格式微调；not_ready 则本流程只交付工具参数微调与噪声对照产物。假设：引用格式微调依赖该抽检结论，未通过不得训练。",
+              "type": "decision"
+            },
+            {
+              "id": "end_sft",
+              "name": "模型产物封存",
+              "rule": "输出：干净微调模型、含噪对照模型、原模型基线，以及必填项完全正确率与格式正确但取值错误的样本清单；若引用示范可用，另输出引用格式微调模型与引用格式合规率。",
+              "type": "end"
+            }
+          ],
+          "edges": [
+            {
+              "from": "S3.1",
+              "retries": 0,
+              "to": "S3.3",
+              "when": ""
+            },
+            {
+              "from": "S3.3",
+              "retries": 0,
+              "to": "d_cite",
+              "when": ""
+            },
+            {
+              "from": "d_cite",
+              "retries": 0,
+              "to": "S3.2",
+              "when": "具备示范"
+            },
+            {
+              "from": "d_cite",
+              "retries": 0,
+              "to": "end_sft",
+              "when": "暂不具备"
+            },
+            {
+              "from": "S3.2",
+              "retries": 0,
+              "to": "end_sft",
+              "when": ""
+            }
+          ],
+          "name": "SFT 训练与噪声对照",
+          "start": "S3.1",
+          "trigger": "数据分区封存后，需要产出干净微调模型与含噪对照模型"
+        },
+        {
+          "name": "离线评估 · 消融实验",
+          "trigger": "冻结相同工具、候选模型与测试集，独立运行两项评分。",
+          "start": "compare",
+          "controls": [
+            {
+              "id": "compare",
+              "type": "fork",
+              "name": "并行运行评分",
+              "rule": "共用逐题配对数据，各指标使用自己的分母。"
+            },
+            {
+              "id": "merge",
+              "type": "join",
+              "name": "配对合并",
+              "rule": "两项都完整后再计算四组差异。"
+            },
+            {
+              "id": "gate",
+              "type": "decision",
+              "name": "组合值得保留？",
+              "rule": "同时检查准确性、版本有效性和成本，缺少结果时不上线。"
+            },
+            {
+              "id": "keep",
+              "type": "end",
+              "name": "保留简单基线",
+              "rule": "记录失败条件。"
+            },
+            {
+              "id": "trial",
+              "type": "end",
+              "name": "影子验证组合",
+              "rule": "批准后单独安排灰度。"
+            }
+          ],
+          "edges": [
+            {
+              "from": "compare",
+              "to": "S5.1",
+              "when": "参数",
+              "retries": 0
+            },
+            {
+              "from": "compare",
+              "to": "S5.2",
+              "when": "引用",
+              "retries": 0
+            },
+            {
+              "from": "S5.1",
+              "to": "merge",
+              "when": "",
+              "retries": 0
+            },
+            {
+              "from": "S5.2",
+              "to": "merge",
+              "when": "",
+              "retries": 0
+            },
+            {
+              "from": "merge",
+              "to": "S5.3",
+              "when": "",
+              "retries": 0
+            },
+            {
+              "from": "S5.3",
+              "to": "gate",
+              "when": "",
+              "retries": 0
+            },
+            {
+              "from": "gate",
+              "to": "keep",
+              "when": "不达标",
+              "retries": 0
+            },
+            {
+              "from": "gate",
+              "to": "trial",
+              "when": "满足条件",
+              "retries": 0
+            }
+          ]
+        }
+      ]
+    },
+    "delivery": {
+      "summary": "在线助手按权限查单、检索有效条款。离线用审核示范训练工具参数生成能力，验收通过后发布模型版本。",
+      "nodes": [
+        {
+          "role": "entry",
+          "name": "售后请求入口",
+          "summary": "接收多语言售后请求",
+          "input": "用户消息、登录会话身份、语言、发起售后的业务时间",
+          "output": "带会话身份与业务时间的请求记录",
+          "boundary": "身份只取自登录会话，不接受模型或请求体自报租户；登录失效直接拒绝",
+          "keys": [
+            "S2.1"
+          ]
+        },
+        {
+          "role": "core",
+          "name": "售后编排",
+          "summary": "编排查单、检索与回退",
+          "input": "请求记录、工具返回、召回条款",
+          "output": "答复草稿、拒答或转人工指令",
+          "boundary": "无有效证据时拒答或转人工；高风险操作只走人工接管，不自动执行",
+          "keys": [
+            "S2.2",
+            "S4.2",
+            "S4.3",
+            "S2.3"
+          ]
+        },
+        {
+          "role": "model",
+          "name": "工具参数模型",
+          "summary": "生成工具调用参数",
+          "input": "用户请求、可用工具定义",
+          "output": "工具名与参数（订单号、时间、语言）",
+          "boundary": "只提交订单号，不得指定租户；参数取值错误与格式错误分开统计",
+          "keys": [
+            "S3.1"
+          ]
+        },
+        {
+          "role": "tool",
+          "name": "订单只读接口",
+          "summary": "校验归属并查询订单",
+          "input": "会话身份、订单号",
+          "output": "订单状态、响应状态、返回时间",
+          "boundary": "只读；跨账户、空订单号、失效登录一律拦截；超时或响应冲突不得输出已确认状态",
+          "keys": [
+            "S2.1",
+            "S2.2"
+          ]
+        },
+        {
+          "role": "store",
+          "name": "政策条款库",
+          "summary": "按关键词与向量召回条款",
+          "input": "查询文本、语言、业务时间",
+          "output": "去重候选条款及版本标识",
+          "boundary": "保留版本标识；按生效/失效时间筛出当时有效版本，时间无法确认时先追问",
+          "keys": [
+            "S4.1",
+            "S4.2"
+          ]
+        },
+        {
+          "role": "guard",
+          "name": "权限与输出校验",
+          "summary": "拦截越权与无据结论",
+          "input": "工具调用请求、工具返回、答复草稿",
+          "output": "放行或拦截结论、接管标记",
+          "boundary": "越权操作 0；无证据不得输出已确认订单状态；高风险操作转人工复核",
+          "keys": [
+            "S2.1",
+            "S2.2",
+            "S2.3",
+            "S4.3"
+          ]
+        },
+        {
+          "role": "result",
+          "name": "答复与接管结果",
+          "summary": "输出答复或人工接管",
+          "input": "答复草稿、拒答指令、接管标记",
+          "output": "多语言答复、拒答说明或人工工单",
+          "boundary": "答复须附有效条款版本；拒答与接管均视为正常终态",
+          "keys": [
+            "S4.3",
+            "S2.3"
+          ]
+        },
+        {
+          "role": "data",
+          "name": "切分与分组",
+          "summary": "时间切分并隔离用户",
+          "input": "两万条示范、质检示范",
+          "output": "训练/验证/测试分区清单、分组清单、噪声对照集",
+          "boundary": "划分前去除同会话重复导出；同一用户会话不跨分区；测试集封存，配置冻结后只评一次；另留训练期未发布政策组",
+          "keys": [
+            "S1.1",
+            "S1.2",
+            "S1.3"
+          ]
+        },
+        {
+          "role": "sft",
+          "name": "参数结构微调",
+          "summary": "微调工具参数结构",
+          "input": "训练分区示范（用户请求、可用工具、目标调用）",
+          "output": "候选权重与含噪对照权重",
+          "boundary": "仅对目标调用计算损失；保留原模型作对照；含噪对照同配置训练；候选权重须经独立验收",
+          "keys": [
+            "S3.1",
+            "S3.3"
+          ]
+        },
+        {
+          "role": "eval",
+          "name": "冻结样本评测",
+          "summary": "度量参数与引用指标",
+          "input": "封存测试集、候选权重、编排配置",
+          "output": "参数指标、引用指标、四组消融对比",
+          "boundary": "按语言报告必填项完全正确率与误调用率；分别报告有效引用占比、必需证据覆盖率、过期引用率；四组共享只读接口、权限校验与测试集",
+          "keys": [
+            "S5.1",
+            "S5.2",
+            "S5.3"
+          ]
+        },
+        {
+          "role": "release",
+          "name": "上线评审与回滚",
+          "summary": "按验收门槛发布或回滚",
+          "input": "评测报告、候选权重、编排配置",
+          "output": "发布版本或回滚记录",
+          "boundary": "越权即停止；组合收益不抵额外成本时保留更简单的安全方案；未过门槛不发布",
+          "keys": [
+            "S5.3"
+          ]
+        }
+      ],
+      "trainingMode": "single",
+      "publishTo": "工具参数模型"
+    }
+  },
+  "papers": [
+    {
+      "id": "W7214587337",
+      "title": "Evaluating Hybrid Retrieval-Augmented Generation for Faithful Higher-Education Question Answering: The CEREBRO System",
+      "year": 2026,
+      "doi": "https://doi.org/10.56975/ijrar.v13i3.340778",
+      "citation": 4
+    },
+    {
+      "id": "W7204967510",
+      "title": "Faithful or Silent? Evaluating Retrieval Design and Abstention Behavior in Medical Retrieval-Augmented Generation — code, results, and certified test artifact",
+      "year": 2026,
+      "doi": "https://doi.org/10.5281/zenodo.22238848"
+    },
+    {
+      "id": "W7224458214",
+      "title": "Lifecycle Faithfulness for Grounded Retrieval-Augmented Generation: Benchmarks, Evaluation, and the Vera-Life Controller",
+      "year": 2026,
+      "doi": "https://doi.org/10.18653/2026.groundlm-1.18",
+      "citation": 5
+    },
+    {
+      "id": "W4416296080",
+      "title": "Instruction Tuning for Large Language Models: A Survey",
+      "year": 2026,
+      "doi": "https://doi.org/10.1145/3777411"
+    },
+    {
+      "id": "W7168250952",
+      "title": "NetInjectBench: Benchmarking Indirect Prompt Injection in Tool-Using Large Language Model Agents for Network Operations",
+      "year": 2026,
+      "doi": "https://doi.org/10.48550/arxiv.2607.10490",
+      "citation": 1
+    },
+    {
+      "id": "W7214752453",
+      "title": "Failure-Transparent Agents: Benchmarking Post-Failure Reporting in Tool-Using Language Models",
+      "year": 2026,
+      "doi": "https://doi.org/10.48550/arxiv.2609.35732",
+      "citation": 2
+    }
+  ]
+}

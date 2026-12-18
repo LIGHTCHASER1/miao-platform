@@ -1,0 +1,77 @@
+{
+  "S4.1": {
+    "input": "{\"query\":{\"qid\":\"Q17\",\"lang\":\"zh\",\"text\":\"签收后多久内可以申请退款\",\"biz_time\":\"2026-05-12\"},\"policy_chunks\":[{\"chunk_id\":\"R7@v1#c1\",\"clause_id\":\"R7\",\"version\":\"v1\",\"lang\":\"zh\",\"text\":\"签收后7天内可申请退款\",\"kw_score\":0.91,\"vec_score\":0.88},{\"chunk_id\":\"R7@v2#c1\",\"clause_id\":\"R7\",\"version\":\"v2\",\"lang\":\"zh\",\"text\":\"签收后14天内可申请退款\",\"kw_score\":0.93,\"vec_score\":0.95},{\"chunk_id\":\"P2@v1#c1\",\"clause_id\":\"P2\",\"version\":\"v1\",\"lang\":\"zh\",\"text\":\"退款需提供签收凭证\",\"kw_score\":0.42,\"vec_score\":0.61},{\"chunk_id\":\"R7@v2#c1\",\"clause_id\":\"R7\",\"version\":\"v2\",\"lang\":\"zh\",\"text\":\"签收后14天内可申请退款\",\"kw_score\":0.93,\"vec_score\":0.95}]}",
+    "fields": "来源：政策库分块表 policy_chunks（chunk_id 主键，clause_id 条款号，version 版本号，lang 语言，text 条款原文，kw_score 关键词召回分 0-1，vec_score 向量召回分 0-1）。query 来自售后请求 Q17，biz_time 为业务时间（日粒度，YYYY-MM-DD）。两条 R7@v2#c1 为同一分块被两路召回产生的重复行。",
+    "operations": [
+      {
+        "action": "按 lang=zh 过滤 policy_chunks，并剔除 chunk_id 完全重复的行（保留首次出现）",
+        "result": "{\"kept\":[\"R7@v1#c1\",\"R7@v2#c1\",\"P2@v1#c1\"],\"dropped_dup\":[\"R7@v2#c1\"]}"
+      },
+      {
+        "action": "关键词路按 kw_score 降序排名，向量路按 vec_score 降序排名，各自取前 3",
+        "result": "{\"kw_rank\":[\"R7@v2#c1\",\"R7@v1#c1\",\"P2@v1#c1\"],\"vec_rank\":[\"R7@v2#c1\",\"R7@v1#c1\",\"P2@v1#c1\"]}"
+      },
+      {
+        "action": "RRF 融合：score = 1/(60+kw_rank) + 1/(60+vec_rank)，按 score 降序取前 3",
+        "result": "{\"R7@v2#c1\":0.03279,\"R7@v1#c1\":0.03226,\"P2@v1#c1\":0.03175}"
+      },
+      {
+        "action": "按 clause_id 保留去重后的候选，并附上 version 标识，输出候选列表",
+        "result": "{\"candidates\":[{\"chunk_id\":\"R7@v2#c1\",\"clause_id\":\"R7\",\"version\":\"v2\",\"rrf\":0.03279},{\"chunk_id\":\"R7@v1#c1\",\"clause_id\":\"R7\",\"version\":\"v1\",\"rrf\":0.03226},{\"chunk_id\":\"P2@v1#c1\",\"clause_id\":\"P2\",\"version\":\"v1\",\"rrf\":0.03175}]}"
+      }
+    ],
+    "output": "{\"qid\":\"Q17\",\"lang\":\"zh\",\"candidates\":[{\"chunk_id\":\"R7@v2#c1\",\"clause_id\":\"R7\",\"version\":\"v2\",\"text\":\"签收后14天内可申请退款\",\"rrf\":0.03279},{\"chunk_id\":\"R7@v1#c1\",\"clause_id\":\"R7\",\"version\":\"v1\",\"text\":\"签收后7天内可申请退款\",\"rrf\":0.03226},{\"chunk_id\":\"P2@v1#c1\",\"clause_id\":\"P2\",\"version\":\"v1\",\"text\":\"退款需提供签收凭证\",\"rrf\":0.03175}]}",
+    "failure": "坏数据：query.lang=\"zh\" 但 policy_chunks 中某行 lang 为空字符串、text 为 null（chunk_id=\"R7@v2#c2\"）。处理：lang 为空的行不参与该语言召回；text 为 null 的行直接丢弃并记入 dropped_invalid，不进入排名。若某语言过滤后候选为 0 条，输出 candidates=[] 并标记 recall_empty=true，交由 S4.3 走拒答分支。",
+    "next": "candidates 列表（含 chunk_id、clause_id、version、text）交给 S4.2 时效校验，按 clause_id+version 与政策生效/失效时间比对。召回率评测口径：金标条款集合为 {R7}，本样例召回 R7 的 v1 与 v2 两个版本，按 clause_id 计命中 1/1=1.0（分母为金标条款数 1）。"
+  },
+  "S4.2": {
+    "input": "{\"qid\":\"Q17\",\"biz_time\":\"2026-05-12\",\"candidates\":[{\"chunk_id\":\"R7@v2#c1\",\"clause_id\":\"R7\",\"version\":\"v2\",\"text\":\"签收后14天内可申请退款\"},{\"chunk_id\":\"R7@v1#c1\",\"clause_id\":\"R7\",\"version\":\"v1\",\"text\":\"签收后7天内可申请退款\"},{\"chunk_id\":\"P2@v1#c1\",\"clause_id\":\"P2\",\"version\":\"v1\",\"text\":\"退款需提供签收凭证\"}],\"policy_versions\":[{\"clause_id\":\"R7\",\"version\":\"v1\",\"effective_from\":\"2026-05-01\",\"effective_to\":\"2026-05-10\"},{\"clause_id\":\"R7\",\"version\":\"v2\",\"effective_from\":\"2026-05-10\",\"effective_to\":null},{\"clause_id\":\"P2\",\"version\":\"v1\",\"effective_from\":\"2026-01-01\",\"effective_to\":null}]}",
+    "fields": "来源：S4.1 输出的 candidates 与政策版本表 policy_versions（clause_id+version 为主键，effective_from 生效日含当日，effective_to 失效日不含当日，null 表示长期有效）。biz_time 为售后发起业务时间，日粒度 YYYY-MM-DD，来自请求 Q17。判定规则：effective_from <= biz_time < effective_to（effective_to 为 null 视为 +∞）。",
+    "operations": [
+      {
+        "action": "对每个候选按 clause_id+version 连接 policy_versions，取 effective_from 与 effective_to",
+        "result": "{\"R7@v2#c1\":{\"effective_from\":\"2026-05-10\",\"effective_to\":null},\"R7@v1#c1\":{\"effective_from\":\"2026-05-01\",\"effective_to\":\"2026-05-10\"},\"P2@v1#c1\":{\"effective_from\":\"2026-01-01\",\"effective_to\":null}}"
+      },
+      {
+        "action": "逐条比较 biz_time=2026-05-12 是否满足 effective_from <= biz_time < effective_to",
+        "result": "{\"R7@v2#c1\":true,\"R7@v1#c1\":false,\"P2@v1#c1\":true}"
+      },
+      {
+        "action": "剔除失效候选 R7@v1#c1（2026-05-12 不在 [2026-05-01, 2026-05-10) 内），保留有效候选",
+        "result": "{\"valid\":[\"R7@v2#c1\",\"P2@v1#c1\"],\"expired\":[\"R7@v1#c1\"]}"
+      },
+      {
+        "action": "按 clause_id 取唯一有效版本，输出引用清单",
+        "result": "{\"citations\":[{\"clause_id\":\"R7\",\"version\":\"v2\",\"text\":\"签收后14天内可申请退款\"},{\"clause_id\":\"P2\",\"version\":\"v1\",\"text\":\"退款需提供签收凭证\"}]}"
+      }
+    ],
+    "output": "{\"qid\":\"Q17\",\"biz_time\":\"2026-05-12\",\"citations\":[{\"clause_id\":\"R7\",\"version\":\"v2\",\"text\":\"签收后14天内可申请退款\"},{\"clause_id\":\"P2\",\"version\":\"v1\",\"text\":\"退款需提供签收凭证\"}],\"expired_dropped\":[\"R7@v1#c1\"]}",
+    "failure": "坏数据：请求中 biz_time 缺失或为 null（如 {\"qid\":\"Q18\",\"biz_time\":null}）。处理：不猜测日期，不默认取系统当前时间，输出 need_clarify=true 并生成追问“请确认售后申请的业务日期”，暂停引用。另一坏数据：候选 R7@v1#c1 在 biz_time=2026-05-12 时被误引用，属过期引用，计入过期引用率分子。",
+    "next": "citations 交给回答生成模块，回答中必须带 clause_id@version 标注；expired_dropped 用于过期引用率评测（本样例引用 2 条、过期 0 条，过期引用率 0/2=0.0，分母为引用条款数 2）。若 citations 为空则转 S4.3。"
+  },
+  "S4.3": {
+    "input": "{\"qid\":\"Q19\",\"lang\":\"zh\",\"biz_time\":\"2026-05-12\",\"candidates\":[],\"citations\":[],\"recall_empty\":true}",
+    "fields": "来源：S4.1 的 candidates 与 S4.2 的 citations。当 candidates 为空或时效校验后 citations 为空时进入本步。输出字段 decision 取值 refuse（拒答）或 handoff（转人工），reason 说明原因，reply 为对用户的回复文本。",
+    "operations": [
+      {
+        "action": "检查 citations 是否为空：Q19 的 citations=[]，判定为无有效证据",
+        "result": "{\"has_evidence\":false}"
+      },
+      {
+        "action": "按规则分支：无有效证据且问题涉及退款金额/时效等需政策依据的诉求，decision=handoff；若为纯闲聊或超出业务范围，decision=refuse",
+        "result": "{\"decision\":\"handoff\",\"reason\":\"no_valid_policy_evidence\"}"
+      },
+      {
+        "action": "生成回复文本，不编造条款号与版本，不给出具体天数",
+        "result": "{\"reply\":\"暂未找到适用于 2026-05-12 的有效政策条款，已为您转接人工客服处理。\"}"
+      },
+      {
+        "action": "记录拒答/转人工事件用于评测",
+        "result": "{\"qid\":\"Q19\",\"decision\":\"handoff\",\"cited_clause\":null}"
+      }
+    ],
+    "output": "{\"qid\":\"Q19\",\"decision\":\"handoff\",\"reason\":\"no_valid_policy_evidence\",\"reply\":\"暂未找到适用于 2026-05-12 的有效政策条款，已为您转接人工客服处理。\",\"cited_clause\":null}",
+    "failure": "坏数据：citations 为空但模型仍输出“签收后14天内可申请退款（R7@v2）”，属编造引用，计入拒答准确率分母中的错误样本。处理：拦截该回复，强制改为 handoff 并记录 hallucinated_citation=true。",
+    "next": "decision 与 reply 交给对话输出层；评测端用 decision 与金标策略（金标 decision=handoff）比对，本样例命中 1/1=1.0。若某批评测中无“无有效证据”样本，拒答准确率分母为 0，指标记为 N/A 而非 0。"
+  }
+}

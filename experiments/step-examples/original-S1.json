@@ -1,0 +1,69 @@
+{
+  "S1.1": {
+    "input": "文件 A　R7｜2026-05-01 起｜签收后 7 天内可申请退款\n文件 B　R7｜2026-05-10 起｜签收后 14 天内可申请退款",
+    "fields": "运营维护的两份政策原文。rule_id 表示同一条规则，version 标识修订，days 单位为自然日。日期按同一业务时区解释。",
+    "operations": [
+      {
+        "action": "按条款编号拆行，去掉多余空格。保留原文与文件名以便回查。",
+        "result": "A → R7, 2026-05-01, 7 天\nB → R7, 2026-05-10, 14 天"
+      },
+      {
+        "action": "将日期解析为 YYYY-MM-DD，提取天数并转成整数。以条款编号、生效日检查重复。",
+        "result": "(R7, 2026-05-01) → days=7\n(R7, 2026-05-10) → days=14\n唯一键 2 个，重复 0 条"
+      },
+      {
+        "action": "按生效日升序分配版本。用下一版的起始日关闭前一版区间，起始日含、结束日不含。",
+        "result": "v1 → [05-01, 05-10)\nv2 → [05-10, 无上限)"
+      },
+      {
+        "action": "核对边界日期只命中一条，写入 policy_versions。",
+        "result": "05-09 → v1；05-10 → v2；重叠数=0"
+      }
+    ],
+    "output": "rule_id | version | from       | to         | days\nR7      | v1      | 2026-05-01 | 2026-05-10 | 7\nR7      | v2      | 2026-05-10 | null       | 14",
+    "failure": "若同日还有一条 R7 写着 30 天，标记 conflict 并隔离这两条冲突记录，交运营核对，不自动覆盖。",
+    "next": "按 rule_id + version 连接多语言译文。回放时用 from、to 筛选当时版本。"
+  },
+  "S1.2": {
+    "input": "policy = R7@v2, days=14\nzh：签收后 14 天内可申请退款，审核员 A\nen：Request a refund within 14 days of delivery，审核员 B",
+    "fields": "政策版本表与翻译表。locale 为语言代码，reviewer 为示例审核标识，缺译审的版本不进入线上索引。",
+    "operations": [
+      {
+        "action": "按 R7 和 v2 连接两份译文。不能只按 R7 连接，否则会串到 v1。",
+        "result": "(R7,v2,zh) → A\n(R7,v2,en) → B"
+      },
+      {
+        "action": "核对天数与计时起点。先自动比较数值，再由译审确认 delivery 对应签收。",
+        "result": "zh → 14, signed_at\nen → 14, signed_at"
+      },
+      {
+        "action": "检查两种语言都有审核人，生成两个检索项，引用键保持一致。",
+        "result": "索引 2 条，引用键 1 个，缺译审 0 条"
+      }
+    ],
+    "output": "R7@v2/zh → ref=R7@v2, days=14, approved=true\nR7@v2/en → ref=R7@v2, days=14, approved=true",
+    "failure": "如果英文仍写 7 days，英文译文标为待复审。保留已审核的中文版本，不输出错误的英文政策。",
+    "next": "检索用 locale 选译文，评测只比较统一的 ref 和事实条件。"
+  },
+  "S1.3": {
+    "input": "Q17：业务日=2026-05-12，条款=R7，语言=zh\nR7@v1：[05-01,05-10)，7 天\nR7@v2：[05-10,无上限)，14 天",
+    "fields": "订单申请按业务日查询政策版本。from 含当天、to 不含当天。时间要统一到政策规定的时区。",
+    "operations": [
+      {
+        "action": "按条款编号先召回全部历史版本。",
+        "result": "候选=[R7@v1, R7@v2]"
+      },
+      {
+        "action": "保留 from ≤ 业务日且 to 为空或业务日 < to 的记录。",
+        "result": "v1：05-12 < 05-10 为假，剔除\nv2：05-10 ≤ 05-12 且无截止日，保留"
+      },
+      {
+        "action": "检查唯一性，再取匹配的已审译文并冻结快照。",
+        "result": "有效版本数=1；译文键=R7@v2/zh；days=14"
+      }
+    ],
+    "output": "snapshot_id=Q17-20260512\nactive_ref=R7@v2\nwindow_days=14\nlocale=zh",
+    "failure": "若回放日为 04-30，没有生效版本，标记 no_policy。禁止用今天的版本补填。",
+    "next": "把 active_ref 和快照编号交给引用评测，在冻结样本上核对模型预测。"
+  }
+}

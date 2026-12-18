@@ -1,0 +1,83 @@
+main.wrap,header .wrap{width:min(1320px,94%)}
+header .bar{font-size:13px;color:#555c73}.logo{color:var(--ink)}
+.intro{align-items:center}.primary{margin:0;padding:10px 17px;font-size:14px;white-space:nowrap}
+.taskList{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 4px 18px #24295005}
+.filters{padding:16px;gap:9px}
+.filters label,.filters select{padding:8px 11px;font-size:13px;height:38px;min-width:0;color:#494f66}
+.filters label{flex:1;max-width:370px;margin-right:auto;background:#f9fafc}
+.filters label:focus-within{border-color:#937ef3}.filters input{background:transparent}
+.filters select{max-width:190px}.filters button{font-size:13px;padding:7px 11px;color:#616681;border-radius:8px}
+#sync:hover{color:var(--violet);background:#efecff}
+#error{padding:0 16px 10px}
+.todo{--tone:#566078;--bg:#eff1f6;--dot:#8590a8}
+.queue{--tone:#6243c0;--bg:#f0ebff;--dot:#8860eb}
+.running{--tone:#185faf;--bg:#e7f2ff;--dot:#328dfa}
+.blocked{--tone:#ac401f;--bg:#ffede5;--dot:#ef693b}
+.done{--tone:#11725e;--bg:#ddf7ee;--dot:#18af88}
+.archived{--tone:#68697a;--bg:#f1f1f4;--dot:#979aaa}
+.columns,.job{display:grid;grid-template-columns:90px minmax(0,1fr) 65px minmax(105px,12%) 117px 155px;align-items:center;gap:15px;padding:16px 22px}
+.columns{background:#f7f8fc;border-block:1px solid var(--line);font-size:12px;color:#6b7187;padding-block:10px}
+.columns span:last-child{text-align:right;padding-right:10px}
+.job{cursor:pointer;position:relative;transition:background .14s;min-width:0}
+.job+.job{border-top:1px solid #eceef5}
+.job:hover,.job:focus-within{background:#fafaff}
+.job:before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:0 4px 4px 0;background:var(--dot)}
+.state{display:grid;gap:3px;justify-items:start}
+.badge{display:inline-flex;align-items:center;gap:6px;border-radius:20px;font-size:12px;font-weight:600;background:var(--bg);color:var(--tone);padding:3px 10px;white-space:nowrap}
+.badge:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--dot)}
+.rank{color:var(--tone);font-size:11px;width:75px;text-align:center}
+.taskInfo,.who{min-width:0}
+.taskTitle{display:block;text-align:left;line-height:1.55;font-weight:600;font-size:15px;overflow-wrap:anywhere}
+.taskTitle:hover,.to-case:hover{color:var(--violet);text-decoration:underline}
+.sub{color:#71788e;font-size:12px;margin-top:4px;display:flex;align-items:center;gap:2px 9px;flex-wrap:wrap;overflow-wrap:anywhere}
+.sub span+span:before{content:"·";margin-right:9px;color:#abb1c2}
+.number,.due{font-variant-numeric:tabular-nums}
+.job .to-case{margin:0;font-weight:500}
+.excerpt{font-size:12px;color:#676e83;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;margin-top:4px}.blocked .excerpt{color:var(--tone)}
+.priority{justify-self:start;font-size:12px;font-weight:650;color:#6a7285;border:1px solid #e3e5ed;padding:0 6px;border-radius:6px}
+.P0{color:#bc2b43;border-color:#f9c3ca}.P1{color:#965607;border-color:#efd5ac}
+.who,.quick{display:flex;align-items:center;font-size:13px;gap:7px}
+.who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vacant,.due{color:#727a92;font-size:12px}
+.avatar{display:grid;place-items:center;flex:none;width:25px;height:25px;background:#edebff;color:#6247ce;border-radius:50%;font-size:12px}
+.vacant .avatar{color:#8590a6;background:#f1f3f8}.late{color:#b33c34}
+.quick{justify-content:flex-end;gap:5px}
+.quick button{color:#545c75;border:1px solid var(--line);border-radius:8px;font-size:12px;justify-content:center;min-width:29px;min-height:30px;padding:3px 7px;white-space:nowrap}
+.quick button:last-child{color:var(--violet);background:#f4f1ff;border-color:transparent;padding-inline:11px;font-weight:550}
+.quick button:disabled{opacity:.35;cursor:default}.quick button:enabled:hover{background:#ebe6ff;color:#573cc2}
+.empty{font-size:13px;color:#727b92;text-align:center;padding:48px 12px}
+.empty button{margin:8px auto;color:var(--violet)}
+dialog{border:0;border-radius:18px;padding:0;width:min(540px,95vw);max-height:92dvh;color:inherit;box-shadow:0 20px 80px #28255a33}
+dialog::backdrop{background:#26294056;backdrop-filter:blur(3px)}
+form{padding:20px 23px 0}.hint,#timeline{font-size:12px;color:var(--mute);margin:8px 0}
+form label{display:block;border:0;padding:5px 0;font-size:13px;color:#525970}
+form :is(input,select,textarea){background:white;border:1px solid #daddeb;font:14px/1.5 inherit;font-family:inherit;padding:8px 10px;border-radius:8px;width:100%;min-width:0;color:var(--ink);margin-top:3px;outline:none}
+form :is(select,input,textarea):focus{border-color:#937ef3}textarea{resize:vertical}form select{height:39px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:0 13px}.pair label{min-width:0}
+#actions{display:flex;justify-content:flex-end;padding:12px 0;gap:20px;position:sticky;bottom:0;background:white;border-top:1px solid var(--line)}
+#close{font-size:24px}#formError,#error{color:#b13848;font-size:13px}#timeline summary{text-align:left}
+@media(max-width:1020px){
+.columns,.job{grid-template-columns:82px minmax(0,1fr) 50px 94px 100px 143px;gap:10px;padding-inline:15px}
+.filters select{max-width:140px}
+}
+@media(max-width:860px){
+.columns{display:none}
+.job{grid-template-columns:80px minmax(0,1fr) auto auto;grid-template-areas:"state task task priority" "state who date actions";gap:10px 12px}
+#board{border-top:1px solid var(--line)}
+.state{grid-area:state}.taskInfo{grid-area:task}.priority{grid-area:priority;align-self:start;justify-self:end}.due{grid-area:date}.who{grid-area:who}.quick{grid-area:actions}
+.filters{display:grid;grid-template-columns:auto 1fr 1fr auto;gap:8px;padding:12px}
+.filters label{grid-row:1;grid-column:1/4;max-width:none;margin:0}.filters select{max-width:100%;width:100%}
+#prio{grid-column:3/5}#sync{grid-row:1;grid-column:4;justify-content:center;background:#f6f7fb}
+}
+@media(max-width:580px){
+.intro{align-items:center}.primary{padding:9px 11px;font-size:13px}.intro .stats{font-size:12px;margin-top:6px}
+.filters{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr) .42fr .59fr;padding:11px;gap:6px}
+.filters select,.filters label{height:34px;padding:5px 6px;font-size:12px}
+.filters button{font-size:12px;padding:5px}
+.job{grid-template-columns:74px minmax(0,1fr) auto;grid-template-areas:"state task task" "priority task task" "who who actions" "date date actions";gap:4px 8px;padding:14px 12px}
+.badge{padding:3px 8px;gap:5px}.rank{width:69px}.state,.taskInfo{align-self:start}
+.priority{justify-self:center;font-size:11px}.sub{font-size:11px;gap:1px 6px}.sub span+span:before{margin-right:6px}
+.taskTitle{font-size:14px}.who,.quick{margin-top:5px}.who{font-size:12px}
+.due{font-size:11px}.due.blank{display:none}.avatar{width:21px;height:21px;font-size:11px}
+.quick button{min-width:31px;min-height:31px}.quick button:last-child{padding-inline:9px}
+form{padding:14px 15px 0}.wrap .bar{gap:10px}footer{font-size:12px}
+}

@@ -1,0 +1,69 @@
+{
+  "S3.1": {
+    "input": "{\"request_id\":\"Q17\",\"order_id\":\"O17\",\"lang\":\"zh\",\"account_id\":\"U7\",\"paid_cny\":129,\"signed\":true,\"biz_date\":\"2026-05-12\",\"retrieved\":[{\"clause_id\":\"R7\",\"version\":\"v2\",\"effective_from\":\"2026-05-10\",\"effective_to\":null,\"rule\":\"签收后14天内可申请退款\"}]}",
+    "fields": "来源：S1 检索结果（条款ID与版本格式）+ 只读订单接口 get_order(order_id) 返回字段。biz_date 为业务日期（日粒度，取当日生效版本）；paid_cny 单位元；signed 为是否已签收；retrieved 为按 biz_date 命中的条款版本。可见时点：仅用 biz_date 当日及之前生效的版本，不使用未来版本。主键 request_id。",
+    "operations": [
+      {
+        "action": "按 biz_date=2026-05-12 过滤 retrieved，保留 effective_from<=biz_date 且 (effective_to 为空或 biz_date<effective_to) 的版本",
+        "result": "{\"kept\":[{\"clause_id\":\"R7\",\"version\":\"v2\",\"effective_from\":\"2026-05-10\",\"effective_to\":null}]}"
+      },
+      {
+        "action": "按模板校验每条证据必须含 clause_id 与 version 两个非空字段，缺失即标记 contract_violation",
+        "result": "{\"clause_id\":\"R7\",\"version\":\"v2\",\"contract_violation\":false}"
+      },
+      {
+        "action": "生成回答模板，强制在引用处填入 clause_id@version 形式",
+        "result": "{\"answer_template\":\"依据 R7@v2：签收后14天内可申请退款。\",\"citations\":[\"R7@v2\"]}"
+      },
+      {
+        "action": "若 contract_violation=true 则拒答并重生成，不输出结论",
+        "result": "{\"contract_violation\":false,\"action\":\"pass\"}"
+      }
+    ],
+    "output": "{\"request_id\":\"Q17\",\"citations\":[\"R7@v2\"],\"answer\":\"依据 R7@v2：签收后14天内可申请退款。\",\"contract_violation\":false}",
+    "failure": "坏数据：{\"clause_id\":\"R7\",\"version\":null}（版本缺失）。处理：contract_violation=true，拒答并触发重生成；重生成仍缺失则回退为追问，不输出条款结论。",
+    "next": "citations 与 contract_violation 交给 S3.2 判断证据是否充分，并交给 S3.3 做跨语种 ID 一致性核对。"
+  },
+  "S3.2": {
+    "input": "{\"request_id\":\"Q17\",\"order_id\":\"O17\",\"lang\":\"zh\",\"biz_date\":\"2026-05-12\",\"order\":{\"signed\":true,\"signed_date\":null,\"paid_cny\":129},\"retrieved\":[{\"clause_id\":\"R7\",\"version\":\"v2\",\"rule\":\"签收后14天内可申请退款\"}]}",
+    "fields": "来源：S3.1 输出的 citations + 只读订单接口 get_order(order_id) 字段。signed_date 为签收日期（日粒度），为 null 表示接口未返回；biz_date 为业务日期。可见时点：仅用 biz_date 当日及之前生效的条款版本。主键 request_id。",
+    "operations": [
+      {
+        "action": "检查结论所需字段是否齐全：R7@v2 需 signed_date 以计算签收后天数",
+        "result": "{\"required\":[\"signed_date\"],\"missing\":[\"signed_date\"]}"
+      },
+      {
+        "action": "缺失则输出追问而非结论，并记录触发原因",
+        "result": "{\"followup\":true,\"reason\":\"missing_signed_date\",\"question\":\"请提供签收日期，以便核对是否在签收后14天内。\"}"
+      },
+      {
+        "action": "记录触发原因到日志字段 trigger_reason，供人工标注样本统计",
+        "result": "{\"trigger_reason\":\"missing_signed_date\",\"followup\":true}"
+      }
+    ],
+    "output": "{\"request_id\":\"Q17\",\"followup\":true,\"trigger_reason\":\"missing_signed_date\",\"question\":\"请提供签收日期，以便核对是否在签收后14天内。\",\"citations\":[\"R7@v2\"]}",
+    "failure": "坏数据：signed=true 但 signed_date=null。处理：不推断签收日期，输出追问并记录 trigger_reason=missing_signed_date；若人工标注显示该情形不应追问，则计入误追问率。",
+    "next": "followup 与 trigger_reason 交给评测端统计追问触发率与误追问率；followup=false 时结论进入 S3.3 做跨语种一致性核对。"
+  },
+  "S3.3": {
+    "input": "{\"request_id\":\"Q17\",\"order_id\":\"O17\",\"biz_date\":\"2026-05-12\",\"outputs\":[{\"lang\":\"zh\",\"citations\":[\"R7@v2\"],\"text\":\"依据 R7@v2：签收后14天内可申请退款。\"},{\"lang\":\"en\",\"citations\":[\"R7@v2\"],\"text\":\"Per R7@v2: refund may be requested within 14 days of delivery.\"}]}",
+    "fields": "来源：S3.1/S3.2 的多语言输出与 citations。lang 为语种；citations 为条款ID@版本；text 为本地化措辞。可见时点：同一 biz_date 下各语种应引用同一生效版本。主键 request_id。",
+    "operations": [
+      {
+        "action": "按 request_id 分组，提取各语种 citations 集合",
+        "result": "{\"zh\":[\"R7@v2\"],\"en\":[\"R7@v2\"]}"
+      },
+      {
+        "action": "比较各语种 citations 集合是否一致",
+        "result": "{\"consistent\":true,\"diff\":[]}"
+      },
+      {
+        "action": "抽样核对跨语种同问题引用ID一致率，分母为抽样请求数",
+        "result": "{\"sampled\":1,\"consistent\":1,\"rate\":\"1/1\"}"
+      }
+    ],
+    "output": "{\"request_id\":\"Q17\",\"consistent\":true,\"citations\":[\"R7@v2\"],\"rate\":\"1/1\"}",
+    "failure": "坏数据：en 输出 citations=[\"R7@v1\"] 而 zh 为 [\"R7@v2\"]。处理：标记 consistent=false，diff=[\"R7@v1 vs R7@v2\"]，回退到 S3.1 重新生成该语种回答。",
+    "next": "consistent 与 rate 交给评测端汇总跨语种引用ID一致率；不一致样本回退 S3.1 重生成。"
+  }
+}

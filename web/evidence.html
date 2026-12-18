@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3ClinearGradient%20id%3D%22g%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%239781ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%235238ce%22%2F%3E%3C%2FlinearGradient%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%2210%22%20fill%3D%22url%28%23g%29%22%2F%3E%3Ctext%20x%3D%2215%22%20y%3D%2223.5%22%20font-family%3D%22Georgia%2Cserif%22%20font-weight%3D%22bold%22%20font-style%3D%22italic%22%20font-size%3D%2221%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3EM%3C%2Ftext%3E%3C%2Fsvg%3E">
+<title>证据链 · Miao‘s Platform</title><link rel="stylesheet" href="/case-layout.css"><link rel="stylesheet" href="/evidence.css"><link rel="stylesheet" href="/flow.css"><link rel="stylesheet" href="/delivery.css"><script src="/dagre.js"></script><script type="module" src="/evidence.js"></script></head>
+<body><header><div class="wrap bar"><a href="/" class="logo"><b>M</b>Miao‘s Platform</a><nav class="links"><a href="/">对话</a><a href="/evidence" aria-current="page">证据链</a><a href="/tasks">任务</a></nav></div></header>
+<main class="wrap">
+<div class="top"><div><div class="kicker" id="kind">证据链</div><h1 id="title">正在读取证据链…</h1></div>
+<div class="actions"><select id="switcher" aria-label="切换证据链"></select><a id="back" href="/">返回对话</a><button id="submit" hidden>核对并提交任务</button></div></div>
+<p id="question"></p>
+<section id="delivery" hidden></section>
+<dialog id="component" aria-label="架构组件详情"></dialog>
+<div id="layout" hidden>
+<section class="canvas"><div class="cap"><b>执行流程</b><span id="count"></span><button id="out" aria-label="缩小">−</button><button id="fit" title="适应画布">适应</button><button id="in" aria-label="放大">＋</button></div>
+<div id="legend"></div><div id="flowTools" hidden></div><div id="space"><div id="board"><div id="map"></div></div></div>
+<footer><span>点击节点查看依据、验收或直接讨论</span><button id="download">导出 JSON ↓</button></footer></section>
+<aside id="inspector" aria-live="polite"></aside>
+</div>
+<dialog id="detail"><button id="closeDetail" aria-label="关闭详情">×</button></dialog><div id="extras"></div>
+</main></body></html>

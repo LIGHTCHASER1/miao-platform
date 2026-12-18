@@ -1,0 +1,48 @@
+{
+  "choice": "pi",
+  "reason": "现有工作台用 Node.js 接入 Pi 与 DeepSeek。业务需要在服务端编排只读查询和政策检索，复用这条调用链可省去另起 CLI 进程及协议桥接。实际接入成本仍需试验。",
+  "alternative": "dsh",
+  "switchWhen": "改选信号：(1) Pi 的最小切片试验中，工具调用/错误返回/权限拒绝三项验收不通过且无法在合理适配内修复；(2) 需要多宿主插件化装配且团队愿意承担 dsh 开发者预览的锁版本与升级回归成本；(3) 需要 Codex app-server 级别的持久会话/流事件/审批桥接且工作区隔离可验证时改选 codex；(4) 若最终确认只需固定规则查单+版本化政策检索、无需自然语言规划，则改选 none（确定性程序），不接 Agent。dsh 作为备选的前提是接受预览版风险并锁定版本。",
+  "reuse": "沿用 Pi 的工具调用循环、上下文和流式事件，复用工作台已验证的 DeepSeek 接入。",
+  "custom": "新增只读订单适配器、版本检索、会话级权限检查、引用校验、失败转人工与评测回放。",
+  "cost": "相对成本：Pi 路线新增适配器最少（仅业务工具与政策检索适配），运维依赖为现有 Node.js 服务 + DeepSeek 端点，无新增进程/宿主；迁移成本低（已有集成）。dsh 需新增插件宿主进程、锁版本与升级回归；codex 需新增 app-server 进程与审批桥接、核对工作区隔离；kimi 需终端进程与 ACP 适配；claude 需确认运行环境与授权。无工时实测，不报精确数字。主要成本项是政策版本化检索与评测打点的自建工作量，与底座选择无关。",
+  "proof": "用同一批多语言请求回放正常查单、缺字段、超时、两次重试耗尽和越权拒绝，比较新增适配代码、工具参数错误率和端到端延迟。",
+  "training": "失败先分类：数据问题（政策版本缺失/示范标注错）→ 修数据；工具/权限问题（超时、越权、schema 不符）→ 修对应模块；只有冻结基线后仍反复出现的稳定行为错误且有审核示范，才做 SFT。SFT 在可训练且能接入的模型上做（DeepSeek 端点需实测是否支持微调与自托管兼容性，未验证项列入验证清单）。RL 仅在具备可核验奖励、反投机测试与隔离评测时考虑。训练为独立离线工作：用 2 万条示范切分训练/验证/隔离测试集，必须经过对照实验、影子验证、回滚门槛后才上线；不得将线上用户请求直接接入训练。衡量贡献：固定工具与政策检索版本，做 A/B——(a) 基线 Agent 无 SFT，(b) Agent + SFT，(c) 仅 SFT 无工具（对照），分别看政策版本引用正确率、查单成功率、澄清率、转人工率，以隔离测试集为准。",
+  "options": {
+    "pi": {
+      "name": "Pi Agent Core",
+      "native": "可内嵌的 Agent 循环、工具调用与状态管理。Studio 已有 Pi + DeepSeek 集成。",
+      "cost": "需要为业务实现持久化、工具授权和隔离。",
+      "url": "https://github.com/earendil-works/pi"
+    },
+    "codex": {
+      "name": "OpenAI Codex",
+      "native": "工程任务可用 exec 或 SDK；app-server 支持持久会话、流事件和审批。",
+      "cost": "需核对工作区隔离、模型提供商和审批桥接。",
+      "url": "https://developers.openai.com/blog/codex-as-a-platform"
+    },
+    "dsh": {
+      "name": "DeepSeek Harness · dsh",
+      "native": "用插件装配能力，可配置宿主组件。",
+      "cost": "开发者预览，需锁版本、验证插件兼容和升级回归。",
+      "url": "https://github.com/deepseek-ai/deepseek-harness"
+    },
+    "kimi": {
+      "name": "Kimi Code CLI",
+      "native": "可复用 ACP 编辑器会话、MCP 与 Skills 插件。",
+      "cost": "需验证终端进程、认证托管和协议适配。采用 kimi-code 新仓库。",
+      "url": "https://github.com/MoonshotAI/kimi-code"
+    },
+    "claude": {
+      "name": "Claude Agent SDK",
+      "native": "官方 Python / TypeScript SDK 可使用 Claude Code 运行时、工具、权限与 hooks。",
+      "cost": "需确认运行环境、授权、可用模型及部署要求。",
+      "url": "https://code.claude.com/docs/en/agent-sdk/overview"
+    },
+    "none": {
+      "name": "确定性程序",
+      "native": "普通服务、批处理或状态机可直接实现固定规则。",
+      "cost": "外部系统集成和观测需要自行实现。"
+    }
+  }
+}

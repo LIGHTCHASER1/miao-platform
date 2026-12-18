@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3ClinearGradient%20id%3D%22g%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%239781ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%235238ce%22%2F%3E%3C%2FlinearGradient%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%2210%22%20fill%3D%22url%28%23g%29%22%2F%3E%3Ctext%20x%3D%2215%22%20y%3D%2223.5%22%20font-family%3D%22Georgia%2Cserif%22%20font-weight%3D%22bold%22%20font-style%3D%22italic%22%20font-size%3D%2221%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3EM%3C%2Ftext%3E%3C%2Fsvg%3E">
+<title>方法论调研 · Miao‘s Platform</title>
+<link rel="stylesheet" href="/research.css">
+<script type="module" src="/research.js"></script>
+<link rel="stylesheet" href="/case-layout.css">
+</head>
+<body>
+<header><div class="wrap bar"><a href="/" class="logo"><b>M</b>Miao‘s Platform</a>
+<div class="links"><a href="/">对话</a><a href="/cases">问题库</a><a href="/research" aria-current="page">调研</a><a href="/tasks">任务</a></div></div></header>
+<main class="wrap">
+  <section class="intro"><div><h1>垂类方法论</h1><div class="stats" id="stats">正在读取文献索引…</div></div>
+  <div class="switch"><button id="map"><i data-i="graph"></i>场景图谱</button><button id="lib"><i data-i="book"></i>文献库</button></div></section>
+  <p id="error" role="alert" hidden></p>
+  <section id="graph" hidden>
+    <nav id="sceneList" aria-label="业务场景"></nav>
+    <div class="layout">
+      <div class="left">
+        <article class="card concept" id="concept"></article>
+        <article class="card atlas">
+          <div class="caption"><div class="row"><h2 id="topic"></h2><span id="route"></span></div><p id="goal"></p></div>
+          <div id="network"></div>
+        </article>
+        <article class="card experiment" id="experiment"></article>
+      </div>
+      <article class="card detail" id="detail" aria-live="polite"></article>
+    </div>
+  </section>
+  <section id="library" hidden>
+    <div class="filters"><label><i data-i="search"></i><input aria-label="检索文献" placeholder="检索方法、业务关键词、作者或 arXiv 编号" id="search" type="search" maxlength="120"></label>
+    <select id="scope" aria-label="筛选场景"><option value="">全部场景</option></select>
+    <select id="kind" aria-label="证据类型"><option value="">全部类型</option></select></div>
+    <div id="count" role="status"></div>
+    <div id="papers"></div>
+  </section>
+  <footer><span id="version"></span><details><summary>数据来源与检索说明</summary><p>仅收录人工核对过的 arXiv 论文摘要。年份按首次提交时间标注，原文链接固定到核对版本。文献结论为中文转述，实验建议由项目设计，尚未在业务数据上验证。</p><p>文献库用 BM25 匹配标题、关键词和摘要转述等字段。对话中会按路线与场景选择证据，优先使用你选中的文献。跨场景连接代表可尝试的迁移关系，不代表论文间的引用关系。对话开启「查论文」后，Pi 还可实时检索 OpenAlex 摘要。外部文献随对话保存，单独标注来源。</p></details></footer>
+</main>
+</body></html>

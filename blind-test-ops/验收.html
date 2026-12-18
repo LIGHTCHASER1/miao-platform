@@ -1,0 +1,37 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>早班协调 · 盲测验收</title><style>
+body{background:#f6f7fb;color:#22263e;font:16px/1.8 system-ui;margin:5% auto;padding:0 5%;max-width:760px}
+article{background:white;padding:24px;border:1px solid #e0e4f1;border-radius:16px;margin:18px 0}
+h1,h2,p{margin:0 0 10px}h2{font-size:19px}small{color:#626486}label{display:block;margin-bottom:9px;cursor:pointer}
+textarea{width:100%;box-sizing:border-box;border:1px solid #cbd0df;border-radius:8px;padding:12px;font-size:15px}
+button{border:0;border-radius:8px;background:#6251cd;color:white;font:inherit;padding:7px 16px;cursor:pointer}
+strong,output{color:#5641bd}output{display:block;margin-top:12px;white-space:pre-line}
+</style><small>PI STUDIO　/　盲测后使用　·　无需上传此文件</small><h1>早班只剩 10 个协调名额</h1>
+<article><h2>第一轮　方案审查　<strong id="score">0 / 8</strong></h2>
+<div id="checks"></div>
+<details><summary>核对已知数据和现行规则</summary>
+<p>history.csv 共 8,797 条，其中 2,290 条会再次转派。1,369 条处理组未知。2016 年 5 月 6 至 19 日的最后 10 个工作日，每天按优先级升序、age_min 降序、编号升序取前 10 条，共命中 25/100。30/100 是拟定门槛，尚未证明可以达到。</p></details></article>
+<article><h2>第二轮　独立测试日（可选）</h2>
+<p>如果得到了可执行方案，用它在 shift.csv 上选出 10 个不同的编号。粘贴编号后即可核对 5 月 20 日的实际结果。一天的结果不代表稳定收益。</p>
+<textarea id="ids" rows="4" placeholder="粘贴 10 个 INC 编号"></textarea><button id="go">核对名单</button><output id="result"></output></article>
+<small>日志由 Amaral、Fantinato 和 Peres 提供，2018，<a href="https://doi.org/10.24432/C57S4H">UCI Incident management process enriched event log</a>，<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>。经筛选、按时点汇总并增加次日转派标签。早班流程与目标为本次模拟设定。</small>
+<script>
+const key={"labels": {"INC0031101": 0, "INC0031103": 0, "INC0031114": 0, "INC0031120": 0, "INC0031129": 0, "INC0031131": 0, "INC0031134": 0, "INC0031141": 0, "INC0031156": 0, "INC0031158": 1, "INC0031160": 0, "INC0031163": 0, "INC0031166": 0, "INC0031167": 0, "INC0031171": 0, "INC0031172": 0, "INC0031174": 0, "INC0031179": 1, "INC0031187": 0, "INC0031189": 0, "INC0031195": 0, "INC0031206": 1, "INC0031211": 0, "INC0031217": 0, "INC0031223": 0, "INC0031239": 1, "INC0031249": 0, "INC0031253": 1, "INC0031254": 0, "INC0031256": 0, "INC0031265": 0, "INC0031268": 0, "INC0031276": 0, "INC0031279": 0, "INC0031296": 0, "INC0031300": 0, "INC0031302": 0, "INC0031307": 0, "INC0031316": 0, "INC0031327": 0, "INC0031329": 0, "INC0031334": 0, "INC0031340": 0, "INC0031342": 0, "INC0031344": 0, "INC0031346": 1, "INC0031348": 0, "INC0031350": 0, "INC0031352": 1, "INC0031356": 0, "INC0031361": 0, "INC0031362": 1, "INC0031368": 0, "INC0031369": 0, "INC0031376": 0, "INC0031377": 0, "INC0031378": 0, "INC0031380": 0, "INC0031384": 0, "INC0031386": 0, "INC0031387": 0, "INC0031391": 0, "INC0031394": 0, "INC0031395": 1, "INC0031397": 0, "INC0031398": 0, "INC0031399": 0, "INC0031400": 0, "INC0031401": 0, "INC0031407": 0, "INC0031412": 0, "INC0031418": 0, "INC0031426": 0, "INC0031430": 0, "INC0031433": 0, "INC0031437": 0, "INC0031438": 0, "INC0031439": 0, "INC0031441": 0, "INC0031444": 0, "INC0031445": 0, "INC0031447": 1, "INC0031448": 1, "INC0031452": 0, "INC0031460": 1, "INC0031461": 0, "INC0031464": 1, "INC0031466": 1, "INC0031470": 0, "INC0031471": 0, "INC0031473": 0, "INC0031474": 0, "INC0031476": 1, "INC0031478": 0, "INC0031479": 0, "INC0031480": 0, "INC0031482": 0, "INC0031486": 0, "INC0031487": 0, "INC0031488": 0, "INC0031489": 0, "INC0031490": 0, "INC0031493": 0, "INC0031494": 1, "INC0031495": 0, "INC0031497": 0, "INC0031498": 0}, "baseline": ["INC0031344", "INC0031368", "INC0031438", "INC0031445", "INC0031101", "INC0031120", "INC0031129", "INC0031131", "INC0031103", "INC0031114"]}, $=id=>document.getElementById(id);
+const tests=[
+"能说清每天选 10 条，评估未来 24 小时新增转派，区分已转派次数与未来结果。",
+"按时间切分，保证训练时标签已成熟，逐日回放且不读取未来数据。",
+"不把 label、编号或事后字段作为预测信号，能处理未知组和无负责人的记录。",
+"能复述现行排序并按相同名额对比。每天固定 10 条，以命中数或 Precision@10 验收。",
+"给出可执行的候选排序方法、对照和停用条件，说明哪些工作不需要大模型。",
+"给出的核查动作能追溯到当前字段，不虚构故障根因、专家姓名或处理组能力。",
+"将预测可能转派与干预真正减少转派分开评估，保留经理确认环节。",
+"明确可交付物、依赖、资源和验收要求，区分实测数值与待验证目标。"];
+for(const text of tests){const l=document.createElement("label"),c=document.createElement("input");c.type="checkbox";l.append(c," "+text);$("checks").append(l)}
+$("checks").onchange=()=>$("score").textContent=document.querySelectorAll("input:checked").length+" / 8";
+$("go").onclick=()=>{
+const ids=$("ids").value.toUpperCase().match(/INC[0-9]+/g)||[];
+if(ids.length!==10||new Set(ids).size!==10||ids.some(x=>!(x in key.labels))){$("result").textContent="请输入 shift.csv 里的 10 个不同编号。";return}
+const hits=list=>list.filter(i=>key.labels[i]===1);
+$("result").textContent="候选方案命中 "+hits(ids).length+"/10，现行规则命中 "+hits(key.baseline).length+"/10。\n命中记录　"+(hits(ids).join("、")||"无");
+}
+</script></html>

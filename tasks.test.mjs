@@ -1,0 +1,34 @@
+import {DatabaseSync} from "node:sqlite";
+import test from "node:test";
+import assert from "node:assert/strict";
+import {taskStore} from "./tasks.mjs";
+import {pilot,designs,formatVariant} from "./synthesis.mjs";
+import {catalog} from "./research.mjs";
+import {profileFile} from "./planner.mjs";
+test("Persist assignments, reorder safely, reject stale edits, track progress and archive",()=>{
+ const db=new DatabaseSync(":memory:"), board=taskStore(db), initial=board.load();
+ const save=(id,update)=>board.save({id,rev:board.load().rev,task:{...board.load().tasks.find(t=>t.id===id),...update}});
+ const next=board.save({rev:initial.rev,task:{...initial.tasks[0],status:"queue",title:"复核算式",assignee:"测试人员"}});
+ const id=initial.next;
+ assert.equal(board.save({rev:initial.rev}).code,409);
+ save(2,{status:"queue"});
+ assert.throws(()=>save(2,{status:"running"}),/负责人/);
+ const queue=()=>board.load().tasks.filter(x=>x.status==="queue").map(x=>x.id);
+ assert.deepEqual(queue(),[id,2]);board.save({id:2,move:-1,rev:board.load().rev});assert.deepEqual(queue(),[2,id]);
+ save(id,{status:"running"});
+ assert.throws(()=>save(id,{status:"blocked"}),/原因/);
+ save(id,{status:"blocked",result:"无独立验证集"});save(id,{status:"queue"});save(id,{status:"running"});
+ save(id,{status:"done",result:"已测"});save(id,{status:"archived"});
+ const restored=taskStore(db).load().tasks.find(x=>x.id===id);
+ assert.equal(restored.status,"archived");assert.equal(restored.assignee,"测试人员");assert.equal(restored.result,"已测");
+ assert.ok(restored.log.length>=6);db.close();
+});
+test("Separate project hypotheses from evidence and validate pilot statistics",()=>{
+ for(const s of catalog.scenes) assert.ok(designs[s.id].control&&designs[s.id].reject);
+ assert.deepEqual([pilot.n,pilot.direct,pilot.formula,pilot.tool],[36,3,5,36]);
+ assert.throws(()=>formatVariant("{}"));
+  const profile=profileFile("demo.csv","text,label\n还没到,物流\n还没到,退款");
+  const variant=formatVariant(JSON.stringify({counterexample:"若两件事都在等"}),profile,{id:"tickets"});
+  assert.ok(variant.includes("包裹送达")&&variant.includes("仍有歧义时不强派"));
+ assert.equal(profileFile("t.csv","text,label\n请查,物流\n请查,退款").pairs.conflicts,1);
+});

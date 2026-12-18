@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3ClinearGradient%20id%3D%22g%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%239781ff%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%235238ce%22%2F%3E%3C%2FlinearGradient%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%2210%22%20fill%3D%22url%28%23g%29%22%2F%3E%3Ctext%20x%3D%2215%22%20y%3D%2223.5%22%20font-family%3D%22Georgia%2Cserif%22%20font-weight%3D%22bold%22%20font-style%3D%22italic%22%20font-size%3D%2221%22%20text-anchor%3D%22middle%22%20fill%3D%22white%22%3EM%3C%2Ftext%3E%3C%2Fsvg%3E">
+<title>Miao‘s Platform · 垂类任务工作台</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="brand"><span class="brandmark">M</span>Miao‘s Platform</div>
+    <button class="new" id="new"><i data-icon="plus"></i>新建对话</button>
+    <nav>
+      <button id="datasets"><i data-icon="database"></i>数据集<span id="count"></span></button>
+      <button id="skills"><i data-icon="layers"></i>技能库</button>
+    </nav>
+    <div class="section-title">最近对话</div>
+    <div id="history"></div>
+    <footer>
+      <button id="status" title="查看连接详情"><i data-icon="server"></i><span>运行环境</span><span id="light"></span><i data-icon="chevron"></i></button>
+    </footer>
+  </aside>
+  <button id="shade" aria-label="关闭侧栏" hidden></button>
+  <main>
+    <header>
+      <button class="icon" id="toggle" title="切换侧栏" aria-label="切换侧栏"><i data-icon="panel"></i></button>
+      <span class="separator"></span><span id="crumb">新对话</span>
+      <a class="research-link" href="/evidence">证据链</a>
+      <a class="research-link tasks" href="/tasks" target="_blank" rel="noopener">任务</a>
+      <button id="model" title="查看推理服务"><span class="dot"></span><span id="modelName">DeepSeek Flash</span></button>
+    </header>
+    <div id="scroll">
+      <div id="conversation" hidden></div>
+      <div id="welcome">
+        <canvas id="art" aria-hidden="true"></canvas>
+        <h1>你想验证什么业务假设？</h1>
+        <p>描述失败场景，上传样本，设计第一轮对照实验。</p>
+      </div>
+      <div id="workspace">
+        <form id="compose">
+          <div id="context" hidden><span id="contextTitle"></span><button type="button" id="unpin" aria-label="取消场景关联"><i data-icon="close"></i></button></div>
+          <div id="attachment" hidden>
+            <i data-icon="file"></i><span id="filename"></span>
+            <button type="button" class="icon" id="detach" aria-label="移除附件"><i data-icon="close"></i></button>
+          </div>
+          <textarea id="question" rows="3" maxlength="2000" placeholder="描述你的任务、现有数据和预期目标…" aria-label="场景描述"></textarea>
+          <div class="actions">
+            <input type="file" hidden id="file" accept=".csv,.json,.jsonl,.txt">
+            <button type="button" id="upload" title="上传 CSV、JSON、JSONL 或 TXT，最大 5 MB"><i data-icon="paperclip"></i>上传数据</button>
+            <div id="picker">
+              <button type="button" id="mode" aria-expanded="false"><i data-icon="sliders"></i><span>自动选择</span><i data-icon="down"></i></button>
+              <div id="choices" hidden></div>
+            </div>
+            <button type="button" id="researchMode" aria-pressed="true" title="研究选型时允许从 OpenAlex 查询公开方法词。关闭后只查站内文献。"><i data-icon="layers"></i>查论文</button>
+            <button type="submit" id="send" aria-label="发送" title="发送 · Enter" disabled><i data-icon="up"></i></button>
+          </div>
+        </form>
+        <div id="providerNote">DeepSeek Flash · 按量计费 · 附件仅发送字段名和汇总统计</div>
+        <div id="feedback" role="alert" hidden></div>
+        <div id="suggestions">
+          <div class="suggestion-title">从公开数据开始<a href="/evidence?case=transfer">浏览示例证据链 →</a></div>
+          <div id="examples"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+  <dialog id="dialog">
+    <div class="dialog-top"><h2></h2><button class="icon" id="close" aria-label="关闭"><i data-icon="close"></i></button></div>
+    <div id="content"></div>
+  </dialog>
+</body>
+</html>

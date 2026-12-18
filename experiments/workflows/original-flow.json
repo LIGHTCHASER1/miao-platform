@@ -1,0 +1,469 @@
+{
+  "lanes": [
+    {
+      "name": "在线售后 · 查单与引用",
+      "trigger": "用户咨询触发。订单号与咨询日期已提供才并行查单和读取已发布的政策快照。",
+      "start": "S2.2",
+      "controls": [
+        {
+          "id": "ready",
+          "type": "decision",
+          "name": "请求可受理？",
+          "rule": "只允许咨询。写请求直接拒绝。缺订单号或业务日期先追问，等用户补充后重新进入。"
+        },
+        {
+          "id": "fetch",
+          "type": "fork",
+          "name": "并行取证",
+          "rule": "订单查询用已认证的用户和订单号。仅当政策可用已知地区和申请日期检索时才并行；依赖订单信息时应改为串行。"
+        },
+        {
+          "id": "combine",
+          "type": "join",
+          "name": "合并回执",
+          "rule": "等待订单与快照各自返回结果或超时标记。任何缺失都不能推断退款资格。"
+        },
+        {
+          "id": "check",
+          "type": "decision",
+          "name": "回执是否有效？",
+          "rule": "先检查账户权限。仅临时网络故障可重查。最多重查两次为演示假设，实际按延迟预算设定。"
+        },
+        {
+          "id": "enough",
+          "type": "decision",
+          "name": "引用齐全且一致？",
+          "rule": "核对必需条款、语言映射、有效版本及必填字段，只有全部通过才可答复。"
+        },
+        {
+          "id": "decline",
+          "type": "end",
+          "name": "拒绝写入",
+          "rule": "记录原因与追踪号，不调用任何退款工具。"
+        },
+        {
+          "id": "ask",
+          "type": "end",
+          "name": "等待用户补充",
+          "rule": "只询问缺失字段，保存会话状态，收到新信息后重新检查。"
+        },
+        {
+          "id": "human",
+          "type": "end",
+          "name": "转人工核验",
+          "rule": "附订单回执、冲突记录及已重试次数，暂停自动答复。"
+        },
+        {
+          "id": "done",
+          "type": "end",
+          "name": "返回有依据的答复",
+          "rule": "输出只读状态、政策版本、条款编号和可核对的答复，不执行退款。"
+        }
+      ],
+      "edges": [
+        {
+          "from": "S2.2",
+          "to": "ready",
+          "when": "",
+          "retries": 0
+        },
+        {
+          "from": "ready",
+          "to": "decline",
+          "when": "请求写入",
+          "retries": 0
+        },
+        {
+          "from": "ready",
+          "to": "S3.2",
+          "when": "缺必要字段",
+          "retries": 0
+        },
+        {
+          "from": "S3.2",
+          "to": "ask",
+          "when": "",
+          "retries": 0
+        },
+        {
+          "from": "ready",
+          "to": "fetch",
+          "when": "只读且齐全",
+          "retries": 0
+        },
+        {
+          "from": "fetch",
+          "to": "S2.1",
+          "when": "订单状态",
+          "retries": 0
+        },
+        {
+          "from": "fetch",
+          "to": "S1.3",
+          "when": "有效条款",
+          "retries": 0
+        },
+        {
+          "from": "S2.1",
+          "to": "combine",
+          "when": "",
+          "retries": 0
+        },
+        {
+          "from": "S1.3",
+          "to": "combine",
+          "when": "",
+          "retries": 0
+        },
+        {
+          "from": "combine",
+          "to": "check",
+          "when": "",
+          "retries": 0
+        },
+        {
+          "from": "check",
+          "to": "fetch",
+          "when": "超时后退避",
+          "retries": 2
+        },
+        {
+          "from": "check",
+          "to": "S2.3",
+          "when": "失败或耗尽",
+          "retries": 0
+        },
+        {
+          "from": "S2.3",
+          "to": "human",
+          "when": "",
+          "retries": 0
+        },
+        {
+          "from": "check",
+          "to": "S3.1",
+          "when": "回执可信",
+          "retries": 0
+        },
+        {
+          "from": "S3.1",
+          "to": "S3.3",
+          "when": "",
+          "retries": 0
+        },
+        {
+          "from": "S3.3",
+          "to": "enough",
+          "when": "",
+          "retries": 0
+        },
+        {
+          "from": "enough",
+          "to": "done",
+          "when": "核验通过",
+          "retries": 0
+        },
+        {
+          "from": "enough",
+          "to": "human",
+          "when": "证据冲突",
+          "retries": 0
+        }
+      ]
+    },
+    {
+      "name": "政策发布 · 版本与译审",
+      "trigger": "政策文件变更触发。只有通过核验的版本才可生成在线快照。",
+      "start": "S1.1",
+      "controls": [
+        {
+          "id": "unique",
+          "type": "decision",
+          "name": "有效期有冲突？",
+          "rule": "检查同编号、同地区的生效区间是否重叠。不可自动覆盖。"
+        },
+        {
+          "id": "review",
+          "type": "decision",
+          "name": "译审通过？",
+          "rule": "语言、单位、天数、适用条件和审核人均须核对。译文可人工修订一次。"
+        },
+        {
+          "id": "hold",
+          "type": "end",
+          "name": "隔离冲突记录",
+          "rule": "记录冲突版本，保持当前线上版本，交规则负责人复核。"
+        },
+        {
+          "id": "publish",
+          "type": "end",
+          "name": "发布新索引",
+          "rule": "原子切换索引版本，保留旧版用于回放。"
+        }
+      ],
+      "edges": [
+        {
+          "from": "S1.1",
+          "to": "unique",
+          "when": "",
+          "retries": 0
+        },
+        {
+          "from": "unique",
+          "to": "hold",
+          "when": "版本冲突",
+          "retries": 0
+        },
+        {
+          "from": "unique",
+          "to": "S1.2",
+          "when": "区间唯一",
+          "retries": 0
+        },
+        {
+          "from": "S1.2",
+          "to": "review",
+          "when": "",
+          "retries": 0
+        },
+        {
+          "from": "review",
+          "to": "S1.2",
+          "when": "译文返修",
+          "retries": 1
+        },
+        {
+          "from": "review",
+          "to": "publish",
+          "when": "审核通过",
+          "retries": 0
+        },
+        {
+          "from": "review",
+          "to": "hold",
+          "when": "返修仍失败",
+          "retries": 0
+        }
+      ]
+    },
+    {
+      "name": "离线验收 · 回放与阻断",
+      "trigger": "策略或模型变更后，固定评测集与候选版本，三个独立指标使用同一批回放结果。",
+      "start": "S4.1",
+      "controls": [
+        {
+          "id": "parallel",
+          "type": "fork",
+          "name": "并行评测",
+          "rule": "把同一批封存问题、候选回答和工具日志发给三个独立评测器。"
+        },
+        {
+          "id": "results",
+          "type": "join",
+          "name": "汇总评测报告",
+          "rule": "等待准确率、完整性和越权日志，无结果不得视为通过。"
+        },
+        {
+          "id": "accept",
+          "type": "decision",
+          "name": "满足放行条件？",
+          "rule": "越权次数必须为零，引用质量不得低于预先冻结的门槛。门槛未定或数据不足则保持基线。"
+        },
+        {
+          "id": "shadow",
+          "type": "end",
+          "name": "进入影子验证",
+          "rule": "只记录候选表现，等待上线审批。"
+        },
+        {
+          "id": "block",
+          "type": "end",
+          "name": "保留基线",
+          "rule": "按错例归因，修复后重新走独立评测。"
+        }
+      ],
+      "edges": [
+        {
+          "from": "S4.1",
+          "to": "parallel",
+          "when": "",
+          "retries": 0
+        },
+        {
+          "from": "parallel",
+          "to": "S4.2",
+          "when": "准确率",
+          "retries": 0
+        },
+        {
+          "from": "parallel",
+          "to": "S4.3",
+          "when": "完整性",
+          "retries": 0
+        },
+        {
+          "from": "parallel",
+          "to": "S4.4",
+          "when": "越权率",
+          "retries": 0
+        },
+        {
+          "from": "S4.2",
+          "to": "results",
+          "when": "",
+          "retries": 0
+        },
+        {
+          "from": "S4.3",
+          "to": "results",
+          "when": "",
+          "retries": 0
+        },
+        {
+          "from": "S4.4",
+          "to": "results",
+          "when": "",
+          "retries": 0
+        },
+        {
+          "from": "results",
+          "to": "accept",
+          "when": "",
+          "retries": 0
+        },
+        {
+          "from": "accept",
+          "to": "shadow",
+          "when": "全部达标",
+          "retries": 0
+        },
+        {
+          "from": "accept",
+          "to": "block",
+          "when": "任一不满足",
+          "retries": 0
+        }
+      ]
+    },
+    {
+      "controls": [
+        {
+          "id": "c14",
+          "name": "示范集质检",
+          "rule": "示范集质检通过率达标才启动 SFT；不达标则继续积累示范",
+          "type": "decision"
+        },
+        {
+          "id": "c15",
+          "name": "SFT 对照结论",
+          "rule": "稳定性提升且条款正确性不降则采用 SFT；否则不采用",
+          "type": "decision"
+        },
+        {
+          "id": "e9",
+          "name": "候选进入影子验证",
+          "rule": "与基线对照并通过审批后再灰度，保留回退版本。",
+          "type": "end"
+        },
+        {
+          "id": "e10",
+          "name": "不采用 SFT",
+          "rule": "输出：对照评测报告与不采用结论（保持基础 Agent）",
+          "type": "end"
+        }
+      ],
+      "edges": [
+        {
+          "from": "S5.1",
+          "retries": 0,
+          "to": "c14",
+          "when": ""
+        },
+        {
+          "from": "c14",
+          "retries": 1,
+          "to": "S5.1",
+          "when": "质检不达标"
+        },
+        {
+          "from": "c14",
+          "retries": 0,
+          "to": "S5.2",
+          "when": "质检达标"
+        },
+        {
+          "from": "c14",
+          "retries": 0,
+          "to": "e10",
+          "when": "积累耗尽"
+        },
+        {
+          "from": "S5.2",
+          "retries": 0,
+          "to": "c15",
+          "when": ""
+        },
+        {
+          "from": "c15",
+          "retries": 0,
+          "to": "e9",
+          "when": "稳定性提升且正确性不降"
+        },
+        {
+          "from": "c15",
+          "retries": 0,
+          "to": "e10",
+          "when": "未达采用条件"
+        }
+      ],
+      "name": "候选路线：SFT 评估",
+      "start": "S5.1",
+      "trigger": "验收通过且积累到人工示范后启动"
+    },
+    {
+      "controls": [
+        {
+          "id": "c16",
+          "name": "RL 可行性判定",
+          "rule": "奖励可自动判定、能检出投机且有独立评测才做 RL；否则不做",
+          "type": "decision"
+        },
+        {
+          "id": "e11",
+          "name": "允许离线试验",
+          "rule": "仅允许在隔离环境中试验，不自动上线。",
+          "type": "end"
+        },
+        {
+          "id": "e12",
+          "name": "不做 RL",
+          "rule": "输出：不做 RL 的结论与缺失条件说明",
+          "type": "end"
+        }
+      ],
+      "edges": [
+        {
+          "from": "S5.3",
+          "retries": 0,
+          "to": "c16",
+          "when": ""
+        },
+        {
+          "from": "c16",
+          "retries": 0,
+          "to": "e11",
+          "when": "奖励可判定且反投机通过"
+        },
+        {
+          "from": "c16",
+          "retries": 0,
+          "to": "e12",
+          "when": "条件不满足"
+        }
+      ],
+      "name": "候选路线：RL 可行性",
+      "start": "S5.3",
+      "trigger": "S4 自动标签产出后启动"
+    }
+  ]
+}
